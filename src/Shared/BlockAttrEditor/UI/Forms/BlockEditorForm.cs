@@ -190,6 +190,7 @@ namespace BlockAttrEditor.UI.Forms
         private const int MinCtrlW = 110;               // 输入框最小宽度（再窄无法读数）
         private const int ClearBtnW = 68;              // “清空/取消清空”按钮宽度（4字完整显示）
         private const int BatchCtrlH = 24;              // 输入控件统一高度（下拉框/文本框/按钮）
+        private static readonly Color BatchFieldBorderColor = UiTheme.GridLine; // 批量栏字段外框（与表格线一致）
 
         private const int VScrollWidth = 17;            // 垂直滚动条宽度（SystemInformation.VerticalScrollBarWidth 的稳定运行值）
         private const int HScrollH = 17;                // 水平滚动条高度
@@ -829,13 +830,24 @@ namespace BlockAttrEditor.UI.Forms
 
         private TextBox BatchText(Control parent, int x, int y, int width)
         {
+            // 外包一层 1px 边框：CAD 宿主下 TextBox 的原生边框会被主题/焦点绘制吃掉，
+            // 用父 Panel 的底色露边最稳定，三页字段也不会出现“有的有框、有的没框”。
+            var host = new Panel
+            {
+                Location = new Point(x - 1, y - 1),
+                Size = new Size(width + 2, BatchCtrlH + 2),
+                BackColor = BatchFieldBorderColor,
+                Padding = new Padding(1)
+            };
             var box = new TextBox
             {
-                Width = width, Height = BatchCtrlH,   // 默认可用，填了即改
-                Location = new Point(x, y), Font = FontBody
+                Dock = DockStyle.Fill,
+                BorderStyle = BorderStyle.None,
+                Font = FontBody
             };
             box.TextChanged += BatchInput_Changed;
-            parent.Controls.Add(box);
+            host.Controls.Add(box);
+            parent.Controls.Add(host);
             return box;
         }
 
@@ -854,16 +866,26 @@ namespace BlockAttrEditor.UI.Forms
 
         private ComboBox BatchCombo(Control parent, int x, int y, int width, object[] items, int selected)
         {
+            var host = new Panel
+            {
+                Location = new Point(x - 1, y - 1),
+                Size = new Size(width + 2, BatchCtrlH + 2),
+                BackColor = BatchFieldBorderColor,
+                Padding = new Padding(1)
+            };
             var combo = new ComboBox
             {
-                DropDownStyle = ComboBoxStyle.DropDownList, Width = width, Height = BatchCtrlH,  // 默认可用
-                Location = new Point(x, y), Font = FontBody
+                Dock = DockStyle.Fill,
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                FlatStyle = FlatStyle.Flat,
+                Font = FontBody
             };
             combo.Items.AddRange(items);
             combo.SelectedIndex = selected;
             UiTheme.ApplyWhiteReadOnlyStyle(combo);   // 宿主下自绘白底，与可编辑下拉统一
             combo.SelectedIndexChanged += BatchInput_Changed;
-            parent.Controls.Add(combo);
+            host.Controls.Add(combo);
+            parent.Controls.Add(host);
             return combo;
         }
 
@@ -882,14 +904,16 @@ namespace BlockAttrEditor.UI.Forms
             _fields.Add(new BatchField { Page = page, Label = label, Ctrl = ctrl, Row = row, Right = right });
         }
 
-        /// <summary>页内字段：标签 + 输入框。right=右列（建控件时用设计坐标，运行期由 LayoutBatchPages 重排）。</summary>
+        /// <summary>
+        /// 页内字段：标签 + 输入框。right=右列（建控件时用设计坐标，运行期由 LayoutBatchPages 重排）。
+        /// </summary>
         private TextBox BatchFieldText(TabPage page, string text, int row, bool right)
         {
             Label lab = BatchFieldLabel(page, text, right ? PageLabelRX : PageLabelLX,
                 PageTop + row * PageRowStep, right ? BatchLabelWR : BatchLabelWL);
             TextBox box = BatchText(page, right ? PageCtrlRX : PageCtrlLX,
                 PageTop + row * PageRowStep, right ? PageCtrlRW : PageCtrlLW);
-            AddField(page, lab, box, row, right);
+            AddField(page, lab, box.Parent, row, right);
             return box;
         }
 
@@ -899,7 +923,7 @@ namespace BlockAttrEditor.UI.Forms
                 PageTop + row * PageRowStep, right ? BatchLabelWR : BatchLabelWL);
             ComboBox combo = BatchCombo(page, right ? PageCtrlRX : PageCtrlLX,
                 PageTop + row * PageRowStep, right ? PageCtrlRW : PageCtrlLW, items, selected);
-            AddField(page, lab, combo, row, right);
+            AddField(page, lab, combo.Parent, row, right);
             return combo;
         }
 
@@ -909,7 +933,7 @@ namespace BlockAttrEditor.UI.Forms
                 PageTop + row * PageRowStep, right ? BatchLabelWR : BatchLabelWL);
             ComboBox combo = BatchStyleCombo(page, right ? PageCtrlRX : PageCtrlLX,
                 PageTop + row * PageRowStep, right ? PageCtrlRW : PageCtrlLW, candidates);
-            AddField(page, lab, combo, row, right);
+            AddField(page, lab, combo.Parent, row, right);
             return combo;
         }
 
@@ -961,8 +985,9 @@ namespace BlockAttrEditor.UI.Forms
                     f.Ctrl.Width = ctrlW;
                 }
 
-                // 值行：输入框与"清空值"按钮共享左列宽度
-                if (_valueBox != null) _valueBox.Width = ctrlW - ClearBtnW - UiTheme.SpaceXS;
+                // 值行：输入框与"清空值"按钮共享左列宽度（输入框外框由 Panel 控制，内层 Dock 填充）
+                if (_valueBox != null && _valueBox.Parent != null)
+                    _valueBox.Parent.Width = Math.Max(40, ctrlW - ClearBtnW - UiTheme.SpaceXS);
                 if (_clearValueBtn != null)
                     _clearValueBtn.Location = new Point(leftX + ctrlW - ClearBtnW, PageTop);
             }
