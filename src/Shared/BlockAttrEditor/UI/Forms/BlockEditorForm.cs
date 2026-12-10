@@ -123,7 +123,7 @@ namespace BlockAttrEditor.UI.Forms
         private static readonly Color AltRow = UiTheme.AltRow;
 
         // 面板尺寸由 PaletteSet 管理（停靠位置/宽度/高度由 AutoCAD 记住），控件不再自己记窗口状态
-        private const int GridMaxH = 12 * 24;   // 内容区最多 12 行；表头另算，合计 13 行
+        private const int GridMaxH = 15 * 24;   // 内容区最多 15 行；表头另算，合计 16 行
         private const int GridMinH = RowH;       // 表格最少保留一行；窗口再矮优先保证底部按钮，表格内部滚动
 
         // 顶部工具条
@@ -164,10 +164,10 @@ namespace BlockAttrEditor.UI.Forms
         private const int PageTop = UiTheme.SpaceXS;                             // 页内首行 y=4
         private const int PageRowStep = UiTheme.CtrlH + UiTheme.SpaceXS;         // 页内行距 28
         private const int BatchTabsH = UiTheme.CtrlH + PageTop + 4 * PageRowStep + UiTheme.SpaceS; // 页签区+4行+留白
-        private const int BatchErrY = BatchTabsY + BatchTabsH + UiTheme.SpaceS;  // 错误提示 y
-        // 批量栏高度：Tab 区 + 错误提示行(BatchErrY) + 独立操作底栏（按钮 Dock 其中，绝不被裁）。
-        // 之前漏算错误提示行，导致 actionBar 被挤出客户区、"应用到勾选行"按钮下半截被面板底边裁掉。
-        private const int BottomPanelH = BatchErrY + UiTheme.CtrlH + UiTheme.SpaceS
+        // 批量栏高度：Tab 区 + 独立操作底栏（按钮 Dock 其中，绝不被裁）。
+        // 原来这里还给“错误提示行”留了一整行，提示合并到表格下方状态区后，
+        // 这一行变成空白；去掉它，表格可以多显示 3 行。
+        private const int BottomPanelH = BatchTabsY + BatchTabsH
                                        + UiTheme.BtnH + 2 * UiTheme.SpaceS;
         private const int BorderLineW = 1;              // 边框线宽（像素）
 
@@ -431,20 +431,21 @@ namespace BlockAttrEditor.UI.Forms
 
         /// <summary>
         /// 窗口缩放时限制表格区高度：表格是 Dock.Fill，会吃满剩余空间；
-        /// 通过增大批量栏高度把表格压回上限 GridMaxH，多余高度归批量栏。
-        /// 缩回小窗口时批量栏回到基础高度，表格重新占满剩余。
+        /// 批量栏保持紧凑高度，表格用剩余空间，最多显示 GridMaxH（15 行）。
+        /// 多余高度不再塞回批量栏，避免底部出现一大块空白。
         /// </summary>
         private void Form_Resize(object sender, EventArgs e)
         {
             if (_bottomPanel == null || _gridHost == null) return;
             int clientH = ClientSize.Height;
             int available = clientH - HeaderH - StatusH;   // 扣除顶部工具条与两行说明
-            int gridTarget = Math.Min(available - BottomPanelH - GridChromeH, GridMaxH);
-            if (gridTarget < GridMinH) gridTarget = GridMinH;
-            // 批量栏吸收表格用不到的高度，但绝不能低于设计高度：
-            // 否则底部操作条（含应用按钮）会被压出客户区，用户无法提交修改。
-            // 减 GridChromeH 才不会把表头/留白/滚动条算成数据行高度。
-            int wanted = Math.Max(BottomPanelH, available - gridTarget - GridChromeH);
+            int wanted = BottomPanelH;
+            int gridTarget = Math.Min(available - wanted - GridChromeH, GridMaxH);
+            if (gridTarget < GridMinH)
+            {
+                gridTarget = GridMinH;
+                wanted = Math.Max(BottomPanelH, available - gridTarget - GridChromeH);
+            }
             if (_bottomPanel.Height != wanted) _bottomPanel.Height = wanted;
 
             // 批量栏随宽度伸缩：页签左右对称留 Gap，页内两列按新页宽重排，
