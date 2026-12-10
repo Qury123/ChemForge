@@ -85,8 +85,13 @@ namespace BlockAttrEditor.UI
                 Color back = highlighted ? SystemColors.Highlight : Color.White;
                 Color fore = highlighted ? SystemColors.HighlightText : TextMain;
 
+                // 只填内容区，向内缩 1px，给 ComboBox 原生边框留出位置；
+                // 否则 OwnerDraw 会把边框一起刷白，用户会看到“没有边框”的下拉。
+                var fill = new Rectangle(e.Bounds.X + 1, e.Bounds.Y + 1,
+                                         e.Bounds.Width > 2 ? e.Bounds.Width - 2 : 0,
+                                         e.Bounds.Height > 2 ? e.Bounds.Height - 2 : 0);
                 using (var brush = new SolidBrush(back))
-                    e.Graphics.FillRectangle(brush, e.Bounds);
+                    e.Graphics.FillRectangle(brush, fill);
 
                 string text = combo.Items[e.Index] == null ? "" : combo.Items[e.Index].ToString();
                 // 右侧留出系统箭头按钮的空间（约20px）。箭头由 ComboBox 自身绘制，
