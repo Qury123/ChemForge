@@ -405,6 +405,11 @@ namespace BlockAttrEditor.Adapter.AutoCAD
                         failureReason = "写入后校验不一致，已恢复原值。";
                         return false;
                     }
+
+                    // 标记实体图形已修改，提交后配合 Editor.UpdateScreen 只刷新视口；
+                    // 不再对 9000+ 块的全图做 REGEN。
+                    att.RecordGraphicsModified(true);
+                    br.RecordGraphicsModified(true);
                     return true;
                 }
                 catch (System.Exception ex)
@@ -1071,6 +1076,23 @@ namespace BlockAttrEditor.Adapter.AutoCAD
             catch (System.Exception ex)
             {
                 FileLogger.Log("刷新图纸显示失败：" + ex.GetType().Name + " - " + ex.Message);
+            }
+        }
+
+        /// <summary>
+        /// 只刷新当前视口，不跑全图 REGEN。写入属性值后调用，几千个块时回车不会卡。
+        /// </summary>
+        public void UpdateScreen()
+        {
+            Document doc = Application.DocumentManager.MdiActiveDocument;
+            if (doc == null) return;
+            try
+            {
+                doc.Editor.UpdateScreen();
+            }
+            catch (System.Exception ex)
+            {
+                FileLogger.Log("刷新视口失败：" + ex.GetType().Name + " - " + ex.Message);
             }
         }
 

@@ -44,8 +44,15 @@ namespace BlockAttrEditor.Core.Abstractions
         /// <summary>
         /// 强制重绘当前图纸显示。属性值写回数据库后，屏幕上的块属性文字不一定会立即重画；
         /// 在写回成功或用户点“刷新”后调用，让图纸显示与表格同步。失败只记日志，不影响写入结果。
+        /// 这是全图 REGEN，块很多时很慢；单格/批量写入后优先用 UpdateScreen。
         /// </summary>
         void RegenDrawing();
+
+        /// <summary>
+        /// 只刷新当前视口显示，不触发全图 REGEN。属性写回后用于让新值立即上屏，
+        /// 避免 9000+ 块时每次回车都跑一次 REGEN。
+        /// </summary>
+        void UpdateScreen();
 
         /// <summary>
         /// 当前图纸名（通常含完整路径），用于导出文件默认命名。

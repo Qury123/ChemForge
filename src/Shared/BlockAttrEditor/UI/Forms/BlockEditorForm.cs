@@ -2370,9 +2370,9 @@ namespace BlockAttrEditor.UI.Forms
                 if (col >= 0) RestoreCellFromSnapshot(vr, block, col, tag);
                 UpdatePendingUi();
                 RefreshApplyState();
-                // 写库成功不代表屏幕上的块属性文字已重画；主动刷新，回车后立即能看到新值。
-                try { _editor.RegenDrawing(); }
-                catch (System.Exception ex) { _diag("单格写入后刷新图纸显示失败：" + ex.Message); }
+                // 只刷新视口；不要对 9000+ 块做全图 REGEN（回车卡顿的主因）。
+                try { _editor.UpdateScreen(); }
+                catch (System.Exception ex) { _diag("单格写入后刷新视口失败：" + ex.Message); }
                 message = "已修改 " + (block.EffectiveName ?? "") + " / " + tag
                           + "（一次 CAD 事务，可用 UNDO 撤销）。";
                 return true;
@@ -3433,9 +3433,9 @@ namespace BlockAttrEditor.UI.Forms
                 return;
             }
 
-            // 无论成功还是失败，批量写回后都主动重绘一次；成功项立即显示，失败项已回滚。
-            try { _editor.RegenDrawing(); }
-            catch (System.Exception ex) { _diag("批量写入后刷新图纸显示失败：" + ex.Message); }
+            // 批量写回后只刷新视口；全图 REGEN 在几千块时会明显卡顿。
+            try { _editor.UpdateScreen(); }
+            catch (System.Exception ex) { _diag("批量写入后刷新视口失败：" + ex.Message); }
 
             // 成功格（含被跳过的无属性/常量/无效格）从草稿移除；失败格保留，方便修图后重试。
             var failedKeys = new HashSet<string>(result.FailedCellKeys, StringComparer.OrdinalIgnoreCase);

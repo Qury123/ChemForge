@@ -42,6 +42,12 @@ namespace BlockAttrEditor.Core.Features
             _cad.RegenDrawing();
         }
 
+        /// <summary>只刷新视口，不触发全图 REGEN；用于单格/批量写入后的即时上屏。</summary>
+        public void UpdateScreen()
+        {
+            _cad.UpdateScreen();
+        }
+
         /// <summary>当前图纸名，供导出文件默认命名；适配层不可用时返回 null。</summary>
         public string GetDrawingName()
         {
