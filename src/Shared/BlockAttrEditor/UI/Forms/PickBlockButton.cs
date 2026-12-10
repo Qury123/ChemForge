@@ -23,7 +23,7 @@ namespace BlockAttrEditor.UI.Forms
             FlatStyle = FlatStyle.Flat;
             FlatAppearance.BorderSize = 0;
             BackColor = Color.Transparent;
-            Size = new Size(30, UiTheme.CtrlH);
+            Size = new Size(30, UiTheme.BtnH);
 
             // 图标按钮没有文字，靠 hover 提示说明用途（评审 4.6）
             _tip = new ToolTip();

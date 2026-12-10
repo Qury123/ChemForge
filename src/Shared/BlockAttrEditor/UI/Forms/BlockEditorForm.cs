@@ -466,6 +466,19 @@ namespace BlockAttrEditor.UI.Forms
             if (_selectBtn != null && _refreshBtn != null)
                 _selectBtn.Left = _refreshBtn.Left - SelectBtnW - UiTheme.SpaceS;
 
+            // 拾取块按钮并到右侧按钮组，紧挨“选块”左边；窄面板时自动收窄块类型下拉，
+            // 避免按钮压到下拉框上。
+            if (_pickBtn != null && _selectBtn != null && _typeCombo != null)
+            {
+                int pickLeft = _selectBtn.Left - _pickBtn.Width - UiTheme.SpaceS;
+                int comboLeft = Gap + HeaderComboOffsetX;
+                int comboW = pickLeft - UiTheme.SpaceS - comboLeft;
+                if (comboW < 120) comboW = 120;
+                if (comboW > TypeComboW) comboW = TypeComboW;
+                if (_typeCombo.Width != comboW) _typeCombo.Width = comboW;
+                _pickBtn.Left = pickLeft;
+                _pickBtn.Top = (HeaderH - _pickBtn.Height) / 2;
+            }
         }
 
         private void InitializeComponent()
