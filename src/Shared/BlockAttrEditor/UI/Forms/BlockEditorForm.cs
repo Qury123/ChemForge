@@ -503,6 +503,7 @@ namespace BlockAttrEditor.UI.Forms
                 // DropDown + AutoComplete：让用户在几十个块类型里打字即定位（方案A）。
                 // 不用 DropDownList——AutoComplete 在 DropDownList 下不生效。
                 DropDownStyle = ComboBoxStyle.DropDown, Width = TypeComboW,
+                FlatStyle = FlatStyle.Flat,
                 AutoCompleteSource = AutoCompleteSource.ListItems,
                 AutoCompleteMode = AutoCompleteMode.SuggestAppend,
                 Location = new Point(Gap + HeaderComboOffsetX, HeaderComboY), Font = FontBody
@@ -597,6 +598,7 @@ namespace BlockAttrEditor.UI.Forms
             _columnCombo = new ComboBox
             {
                 DropDownStyle = ComboBoxStyle.DropDownList, Width = BatchAttrCtrlW, Height = BatchCtrlH,
+                FlatStyle = FlatStyle.Flat,
                 Location = new Point(BatchAttrCtrlX, BatchAttrCtrlY), Font = FontBody
             };
             UiTheme.ApplyWhiteReadOnlyStyle(_columnCombo);
@@ -832,6 +834,7 @@ namespace BlockAttrEditor.UI.Forms
             var box = new TextBox
             {
                 Width = width, Height = BatchCtrlH,   // 默认可用，填了即改
+                BorderStyle = BorderStyle.FixedSingle, // 与下拉/按钮统一为 1px 细边框
                 Location = new Point(x, y), Font = FontBody
             };
             box.TextChanged += BatchInput_Changed;
@@ -857,6 +860,7 @@ namespace BlockAttrEditor.UI.Forms
             var combo = new ComboBox
             {
                 DropDownStyle = ComboBoxStyle.DropDownList, Width = width, Height = BatchCtrlH,  // 默认可用
+                FlatStyle = FlatStyle.Flat,             // 与文本框/按钮统一为 1px 细边框
                 Location = new Point(x, y), Font = FontBody
             };
             combo.Items.AddRange(items);
