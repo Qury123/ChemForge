@@ -1258,16 +1258,23 @@ namespace BlockAttrEditor.UI.Forms
                 for (int c = 0; c < _columns.Count && c < _colWidths.Count; c++)
                 {
                     int minW = GetMinColumnWidth(g, c);   // 表头必须放得下，列名不允许被截
-                    float maxW = 0;
+                    int maxW = 0;
+                    // 同一列大量重复值（XV/AIA/规格等）只测一次；避免几千行逐格 MeasureString。
+                    var measured = new Dictionary<string, int>(StringComparer.Ordinal);
                     foreach (var vr in rows)
                     {
-                        if (c < vr.Values.Length)
+                        if (c >= vr.Values.Length) continue;
+                        string text = vr.Values[c] ?? "";
+                        if (text.Length == 0) continue;
+                        int w;
+                        if (!measured.TryGetValue(text, out w))
                         {
-                            float w = g.MeasureString(vr.Values[c] ?? "", FontBody).Width;
-                            if (w > maxW) maxW = w;
+                            w = (int)Math.Ceiling(g.MeasureString(text, FontBody).Width);
+                            measured[text] = w;
                         }
+                        if (w > maxW) maxW = w;
                     }
-                    _colWidths[c] = Math.Max(minW, (int)Math.Ceiling(maxW) + ColPad);
+                    _colWidths[c] = Math.Max(minW, maxW + ColPad);
                 }
             }
         }
@@ -1657,7 +1664,15 @@ namespace BlockAttrEditor.UI.Forms
                 BlockAttributeEditor.RefreshResult result = _editor.RefreshFromDrawing(_model);
                 if (result == null || result.Model == null) return;
 
-                Reload(_editor, result.Model, _diag, true);   // 跳过草稿确认：撤销不应丢失败草稿
+                SuspendLayout();
+                try
+                {
+                    Reload(_editor, result.Model, _diag, true);   // 跳过草稿确认：撤销不应丢失败草稿
+                }
+                finally
+                {
+                    ResumeLayout(true);
+                }
 
                 if (_model.Blocks != null)
                 {
@@ -1815,7 +1830,15 @@ namespace BlockAttrEditor.UI.Forms
 
                 // Reload 原地换数据（保留控件与样式目录）；按图纸记忆恢复用户原分组
                 int before = _model.Blocks == null ? 0 : _model.Blocks.Count;
-                Reload(_editor, result.Model, _diag, true);
+                SuspendLayout();
+                try
+                {
+                    Reload(_editor, result.Model, _diag, true);
+                }
+                finally
+                {
+                    ResumeLayout(true);
+                }
 
                 // 表格已按图纸重读；再强制重绘一次，保证块属性文字的屏幕显示也立即更新。
                 _editor.RegenDrawing();
@@ -3419,8 +3442,10 @@ namespace BlockAttrEditor.UI.Forms
                 };
             }
 
-            // 表格回到快照 + 剩余草稿的叠加状态；成功后批量栏清空，有失败则保留输入便于重试。
-            RefreshAllRowsFromSnapshots();
+            // 只刷新本次提交涉及的格；失败格仍保留草稿（蓝字）。
+            var affectedKeys = new List<string>(changes.Count);
+            foreach (var c in changes) affectedKeys.Add(c.Key);
+            RefreshRowsFromSnapshots(affectedKeys);
             var failedHandles = new HashSet<string>(result.FailedHandles, StringComparer.OrdinalIgnoreCase);
             KeepOnlyFailedSelection(failedHandles);
             if (result.FailedCells == 0) ResetBatchInputs();
@@ -3491,6 +3516,59 @@ namespace BlockAttrEditor.UI.Forms
                 lines.Add(line);
             }
             return lines;
+        }
+
+        /// <summary>
+        /// 只刷新本次提交涉及的单元格：成功/跳过格回快照，失败格继续叠加草稿。
+        /// 避免应用后遍历全表（几千块时明显卡顿）。
+        /// </summary>
+        private void RefreshRowsFromSnapshots(IList<string> cellKeys)
+        {
+            if (_allRows == null || _columns.Count == 0 || cellKeys == null || cellKeys.Count == 0)
+                return;
+
+            var byHandle = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+            foreach (string key in cellKeys)
+            {
+                if (string.IsNullOrEmpty(key)) continue;
+                int sep = key.IndexOf('\u0001');
+                if (sep <= 0 || sep >= key.Length - 1) continue;
+                string handle = key.Substring(0, sep);
+                string tag = key.Substring(sep + 1);
+                HashSet<string> tags;
+                if (!byHandle.TryGetValue(handle, out tags))
+                {
+                    tags = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    byHandle[handle] = tags;
+                }
+                tags.Add(tag);
+            }
+            if (byHandle.Count == 0) return;
+
+            foreach (var vr in _allRows)
+            {
+                var block = vr.Tag as BlockSnapshot;
+                if (block == null || string.IsNullOrEmpty(block.Handle)) continue;
+                HashSet<string> tags;
+                if (!byHandle.TryGetValue(block.Handle, out tags)) continue;
+                for (int col = 0; col < _columns.Count && col < vr.Values.Length; col++)
+                {
+                    string tag = _columns[col];
+                    if (!tags.Contains(tag)) continue;
+                    PendingCellEdit pending;
+                    if (TryGetPending(block, tag, out pending))
+                    {
+                        vr.Values[col] = PendingDisplayValue(pending, block, tag);
+                        vr.States[col] = CellState.Pending;
+                    }
+                    else
+                    {
+                        RestoreCellFromSnapshot(vr, block, col, tag);
+                    }
+                }
+            }
+            if (_filters.Count > 0) ApplyVisibleRows(false);
+            else _virtualGrid.Invalidate();
         }
 
         /// <summary>应用后按快照重建当前分组全部单元格，并叠加剩余失败草稿（仍蓝）。</summary>
