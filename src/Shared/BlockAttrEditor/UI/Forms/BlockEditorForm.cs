@@ -123,7 +123,7 @@ namespace BlockAttrEditor.UI.Forms
         private static readonly Color AltRow = UiTheme.AltRow;
 
         // 面板尺寸由 PaletteSet 管理（停靠位置/宽度/高度由 AutoCAD 记住），控件不再自己记窗口状态
-        private const int GridMaxH = 12 * 26;   // 表格区最多 12 行：省下的高度留给底部说明
+        private const int GridMaxH = 12 * 24;   // 内容区最多 12 行；表头另算，合计 13 行
         private const int GridMinH = RowH;       // 表格最少保留一行；窗口再矮优先保证底部按钮，表格内部滚动
 
         // 顶部工具条
@@ -145,7 +145,7 @@ namespace BlockAttrEditor.UI.Forms
         private const int AttrWidth = 90;    // 属性列默认宽度（显示时再按内容/表头自适应）
         private const int MinColWidth = 55;  // 自动列宽下限
         private const int ColPad = 14;       // 自动列宽的文字左右留白
-        private const int RowH = 26;         // 统一数据行高
+        private const int RowH = 24;         // 统一数据行高；12 行内容 + 表头 = 13 行
         private const int StatusH = 38;      // 底部说明默认两行（超长悬停看全文）；比 40 省 2px，保证 792 窗口含标题栏时也能放 12 行内容
         // 表头强制单行：列宽按“列名完整宽度 + 图标占位”计算，窄面板靠水平滚动。
         private const int GridHeaderH = RowH;  // 单行 9pt 表头；列宽保证列名完整
@@ -153,7 +153,7 @@ namespace BlockAttrEditor.UI.Forms
         private const int HeaderIconReserve = 28; // 右侧排序/筛选图标组占位
         private const int HeaderTextPad = 4;      // 表头文字区左右呼吸位
         private const int Gap = 12;          // 统一水平间距（页边距/标签起点）
-        private const int PadTop = 10;       // 表格区距顶部工具条的间距
+        private const int PadTop = 8;        // 表格区距顶部工具条的间距；为 12 行内容多留 4px
         private const int RowStep = 27;      // 批量栏行距
 
         // 批量栏纵向布局（间距取自 UiTheme 统一刻度，节奏一致）
