@@ -280,23 +280,26 @@ namespace BlockAttrEditor.UI.Forms
             // 重置到第一组属于程序行为，不能把“第一组”当成用户选择写进记忆；
             // FillTypeCombo 期间同样要抑制，否则 Add 首项就会先把记忆覆盖成第一组。
             _suppressTypeMemorySave = true;
+            _syncingTypeCombo = true;
             try
             {
                 FillTypeCombo();
                 if (_groups.Count > 0)
                 {
-                    if (_typeCombo != null) _typeCombo.SelectedIndex = 0;
-                    ShowGroup(0);
+                    // 直接定位到记忆中的分组，只构建一次表格。
+                    // 之前先 ShowGroup(0) 再 RestoreRememberedType，9155 块时会重建两遍。
+                    int target = ResolveRememberedGroupIndex();
+                    if (target < 0) target = 0;
+                    if (_typeCombo != null) _typeCombo.SelectedIndex = target;
+                    ShowGroup(target);
                 }
                 else ShowGroup(-1);
             }
             finally
             {
+                _syncingTypeCombo = false;
                 _suppressTypeMemorySave = false;
             }
-            // 同一张图重新载入（重新框选/刷新/撤销同步）时恢复用户上次选择的块类型；
-            // 新图没有记录则保持默认第一组。
-            RestoreRememberedType();
             _statusLabel.ForeColor = UiTheme.TextSub;
             _statusLabel.Text = "已重新载入 " + _groups.Count + " 组数据，共 "
                                 + (_virtualGrid.Rows == null ? 0 : _virtualGrid.Rows.Count)
@@ -332,6 +335,25 @@ namespace BlockAttrEditor.UI.Forms
         }
 
         /// <summary>
+        /// 解析当前图纸记忆的块类型索引；找不到时把缺失类型放进 LastTypeMemoryFallback。
+        /// 返回 -1 表示没有记忆或当前批次没有同名类型。
+        /// </summary>
+        private int ResolveRememberedGroupIndex()
+        {
+            LastTypeMemoryFallback = null;
+            if (_groups == null || _groups.Count == 0) return -1;
+
+            string remembered = _drawingKey != null
+                ? _typeMemory.Get(_drawingKey)
+                : _sessionTypeName;
+            if (string.IsNullOrEmpty(remembered)) return -1;
+
+            int index = FindGroupIndex(remembered);
+            if (index < 0) LastTypeMemoryFallback = remembered;
+            return index;
+        }
+
+        /// <summary>
         /// 恢复当前图纸上次选择的块类型。只在当前批次里存在同名类型时切换；
         /// 不存在时保持默认第一组，并把缺失的类型名放在 LastTypeMemoryFallback 供调用方提示。
         /// </summary>
@@ -340,17 +362,8 @@ namespace BlockAttrEditor.UI.Forms
             LastTypeMemoryFallback = null;
             if (_typeCombo == null || _groups == null || _groups.Count == 0) return;
 
-            string remembered = _drawingKey != null
-                ? _typeMemory.Get(_drawingKey)
-                : _sessionTypeName;
-            if (string.IsNullOrEmpty(remembered)) return;
-
-            int index = FindGroupIndex(remembered);
-            if (index < 0)
-            {
-                LastTypeMemoryFallback = remembered;
-                return;
-            }
+            int index = ResolveRememberedGroupIndex();
+            if (index < 0) return;
             if (_typeCombo.SelectedIndex == index) return;
 
             _suppressTypeMemorySave = true;
@@ -957,8 +970,17 @@ namespace BlockAttrEditor.UI.Forms
 
         private void FillTypeCombo()
         {
-            for (int i = 0; i < _groups.Count; i++)
-                _typeCombo.Items.Add(_groups[i].Name + "（" + _groups[i].Blocks.Count + " 个）");
+            bool oldSync = _syncingTypeCombo;
+            _syncingTypeCombo = true;   // Add 首项会自动选中，不能让它提前 ShowGroup
+            try
+            {
+                for (int i = 0; i < _groups.Count; i++)
+                    _typeCombo.Items.Add(_groups[i].Name + "（" + _groups[i].Blocks.Count + " 个）");
+            }
+            finally
+            {
+                _syncingTypeCombo = oldSync;
+            }
         }
 
         private void TypeCombo_SelectedIndexChanged(object sender, EventArgs e)
@@ -1840,10 +1862,10 @@ namespace BlockAttrEditor.UI.Forms
                     ResumeLayout(true);
                 }
 
-                // 表格已按图纸重读；再强制重绘一次，保证块属性文字的屏幕显示也立即更新。
-                _editor.RegenDrawing();
+                // 纯表格刷新只重读数据；图纸本身没有改动，不能全图 REGEN。
+                // 9155 个块时 RegenDrawing 会卡好几秒，这是空载点“刷新”卡顿的主因。
                 _statusLabel.ForeColor = UiTheme.TextSub;
-                string msg = "已刷新图纸显示并重读表格：" + result.Model.Blocks.Count + " 个块";
+                string msg = "已重读表格：" + result.Model.Blocks.Count + " 个块";
                 if (result.Removed > 0) msg += "；移除 " + result.Removed + " 个已删除的块";
                 if (result.Model.Blocks.Count == 0) msg += "（当前图纸已无这些块，请重新执行 BLKATTCHANGE）";
                 _statusLabel.Text = msg;
