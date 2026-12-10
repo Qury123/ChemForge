@@ -828,17 +828,25 @@ namespace BlockAttrEditor.UI.Forms
             return new TabPage { Text = text, BackColor = BgBase };
         }
 
-        private TextBox BatchText(Control parent, int x, int y, int width)
+        private static void BatchFieldHost_Paint(object sender, PaintEventArgs e)
         {
+            var host = sender as Control;
+            if (host == null) return;
+            using (var pen = new Pen(BatchFieldBorderColor))
+                e.Graphics.DrawRectangle(pen, 0, 0, Math.Max(0, host.Width - 1), Math.Max(0, host.Height - 1));
+        }
+
+        private TextBox BatchText(Control parent, int x, int y, int width)        {
             // 外包一层 1px 边框：CAD 宿主下 TextBox 的原生边框会被主题/焦点绘制吃掉，
             // 用父 Panel 的底色露边最稳定，三页字段也不会出现“有的有框、有的没框”。
             var host = new Panel
             {
                 Location = new Point(x - 1, y - 1),
                 Size = new Size(width + 2, BatchCtrlH + 2),
-                BackColor = BatchFieldBorderColor,
+                BackColor = Color.White,
                 Padding = new Padding(1)
             };
+            host.Paint += BatchFieldHost_Paint;
             var box = new TextBox
             {
                 Dock = DockStyle.Fill,
@@ -870,9 +878,10 @@ namespace BlockAttrEditor.UI.Forms
             {
                 Location = new Point(x - 1, y - 1),
                 Size = new Size(width + 2, BatchCtrlH + 2),
-                BackColor = BatchFieldBorderColor,
+                BackColor = Color.White,
                 Padding = new Padding(1)
             };
+            host.Paint += BatchFieldHost_Paint;
             var combo = new ComboBox
             {
                 Dock = DockStyle.Fill,
