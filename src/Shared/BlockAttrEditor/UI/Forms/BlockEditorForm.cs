@@ -190,7 +190,7 @@ namespace BlockAttrEditor.UI.Forms
         private const int MinCtrlW = 110;               // 输入框最小宽度（再窄无法读数）
         private const int ClearBtnW = 68;              // “清空/取消清空”按钮宽度（4字完整显示）
         private const int BatchCtrlH = 24;              // 输入控件统一高度（下拉框/文本框/按钮）
-        private static readonly Color BatchFieldBorderColor = UiTheme.GridLine; // 批量栏字段外框（与表格线一致）
+        private static readonly Color BatchFieldBorderColor = Color.FromArgb(160, 168, 178); // 批量栏字段外框（比表格线深，白底上可辨）
 
         private const int VScrollWidth = 17;            // 垂直滚动条宽度（SystemInformation.VerticalScrollBarWidth 的稳定运行值）
         private const int HScrollH = 17;                // 水平滚动条高度
