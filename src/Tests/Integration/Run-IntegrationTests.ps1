@@ -25,6 +25,13 @@
 .PARAMETER TimeoutSeconds
     单个场景的超时秒数，默认 180。超时会杀掉 accoreconsole 并判该场景失败。
 
+.PARAMETER KeepArtifacts
+    保留本次运行的临时目录（%TEMP%\cf_e2e_*），用于排查。默认：全部通过即删除，
+    失败或异常才保留。
+
+.PARAMETER KeepRuns
+    最多保留几份临时目录，默认 3（含本次）。每次启动先按此清掉更早的，避免 %TEMP% 堆积。
+
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File src\Tests\Integration\Run-IntegrationTests.ps1
 #>
@@ -32,7 +39,10 @@
 param(
     [string]$AcadDir = 'C:\Program Files\Autodesk\AutoCAD 2025',
     [switch]$SkipBuild,
-    [int]$TimeoutSeconds = 180
+    [int]$TimeoutSeconds = 180,
+    [switch]$KeepArtifacts,
+    [int]$KeepRuns = 3,
+    [string[]]$ScenarioId
 )
 
 $ErrorActionPreference = 'Stop'
@@ -52,6 +62,37 @@ $acCore = Join-Path $AcadDir 'accoreconsole.exe'
 # 语法 /isolate <regkey> <userDataFolder> 让它用一套独立的注册表键 + 用户数据目录，
 # 实测真实配置完全不被写。下面自检段会回读确认。
 $isolateKey = 'CFE2E'
+$runStart = Get-Date
+
+# 读注册表键的 LastWriteTime：自检时区分「本次运行写脏了真实配置」与「历史遗留值」。
+# /isolate 正常时真实配置不该被写；但用户平时开 AutoCAD 图形界面也会留下同类记录。
+if (-not ('CfRegProbe' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class CfRegProbe {
+    [DllImport("advapi32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
+    static extern int RegOpenKeyEx(IntPtr hKey, string subKey, int options, int sam, out IntPtr phkResult);
+    [DllImport("advapi32.dll", SetLastError=true)]
+    static extern int RegQueryInfoKey(IntPtr hKey, System.Text.StringBuilder lpClass, ref int lpcchClass, IntPtr lpReserved,
+        out int lpcSubKeys, out int lpcbMaxSubKeyLen, out int lpcbMaxClassLen, out int lpcValues,
+        out int lpcbMaxValueNameLen, out int lpcbMaxValueLen, out int lpcbSecurityDescriptor, out long lpftLastWriteTime);
+    [DllImport("advapi32.dll", SetLastError=true)]
+    static extern int RegCloseKey(IntPtr hKey);
+    public static long LastWriteFileTime(string subKey) {
+        IntPtr h;
+        int rc = RegOpenKeyEx(new IntPtr(unchecked((int)0x80000001)), subKey, 0, 0x20019, out h);
+        if (rc != 0) return 0L;
+        try {
+            int a, b, c, d, e, f, g, classLen = 0; long ft;
+            rc = RegQueryInfoKey(h, null, ref classLen, IntPtr.Zero, out a, out b, out c, out d, out e, out f, out g, out ft);
+            if (rc != 0) return 0L;
+            return ft;
+        } finally { RegCloseKey(h); }
+    }
+}
+'@
+}
 
 function ConvertTo-Slash([string]$p) { return ($p -replace '\\', '/') }
 
@@ -235,6 +276,29 @@ $scenarios = @(
         Check   = 'Check-PipeBreakTJunction.lsp'
         Fixture = 'FixtureT.lsp'
     }
+    [ordered]@{
+        Id      = 'pipebreak2s-basic'
+        Name    = 'PIPEBREAK2S 缺口转 S（先缺口后批量补 S）'
+        Command = 'PIPEBREAK2S'
+        Input   = @('100', '', '', 'All', '', '')
+        Pre     = @(
+            @{ Command = 'PIPEBREAK'; Input = @('100', 'D', 'V', '', 'All', '') }
+        )
+        Check   = 'Check-PipeBreakToS.lsp'
+        Fixture = 'Fixture.lsp'
+    }
+    [ordered]@{
+        Id      = 'pipebreak2s-idempotent'
+        Name    = 'PIPEBREAK2S 重复执行不叠加符号'
+        Command = 'PIPEBREAK2S'
+        Input   = @('100', '', '', 'All', '', '')
+        Pre     = @(
+            @{ Command = 'PIPEBREAK'; Input = @('100', 'D', 'V', '', 'All', '') }
+            @{ Command = 'PIPEBREAK2S'; Input = @('100', '', '', 'All', '', '') }
+        )
+        Check   = 'Check-PipeBreakToS.lsp'
+        Fixture = 'Fixture.lsp'
+    }
 )
 
 # ---------------------------------------------------------------- 设置记忆值（带备份还原）
@@ -270,7 +334,32 @@ function Read-SettingValue([string]$key) {
 
 Reset-Settings $null
 
+# 历史临时目录清理：每个场景产出约 600MB，一旦堆积会吃掉大量系统盘。
+# 策略：启动时只保留最近 ($KeepRuns - 1) 份，本次结束后再按结果决定是否保留。
+function Remove-StaleTempDirs([string]$current) {
+    $all = @(Get-ChildItem -Path $env:TEMP -Directory -Filter 'cf_e2e_*' -ErrorAction SilentlyContinue |
+        Where-Object { $_.FullName -ne $current } |
+        Sort-Object LastWriteTime -Descending)
+    $keep = [Math]::Max(0, $KeepRuns - 1)
+    $drop = @($all | Select-Object -Skip $keep)
+    if ($drop.Count -eq 0) { return }
+    $freed = 0
+    foreach ($d in $drop) {
+        try {
+            $size = (Get-ChildItem -Path $d.FullName -Recurse -File -ErrorAction SilentlyContinue |
+                Measure-Object -Property Length -Sum).Sum
+            Remove-Item -Path $d.FullName -Recurse -Force -ErrorAction Stop
+            $freed += if ($size) { $size } else { 0 }
+        }
+        catch {
+            Write-Host ("[清理] 跳过 {0}：{1}" -f $d.Name, $_.Exception.Message) -ForegroundColor DarkYellow
+        }
+    }
+    Write-Host ("[清理] 删除 {0} 份历史临时目录，释放约 {1:N0} MB" -f $drop.Count, ($freed / 1MB)) -ForegroundColor DarkGray
+}
+
 $tempRoot = Join-Path $env:TEMP ('cf_e2e_' + (Get-Date -Format 'yyyyMMdd_HHmmss'))
+Remove-StaleTempDirs $tempRoot
 New-Item -ItemType Directory -Force -Path $tempRoot | Out-Null
 $emptyInput = Join-Path $tempRoot 'empty.stdin'
 Set-Content -Path $emptyInput -Value '' -Encoding ascii
@@ -279,9 +368,20 @@ New-Item -ItemType Directory -Force -Path $isolateProfile | Out-Null
 
 $results = @()
 $exitCode = 0
+$tempKept = $false
+
+# -ScenarioId 允许只跑指定场景（开发迭代用）；不传则跑全部。
+# 参数不能叫 $Scenario：PowerShell 变量名不区分大小写，会和循环变量 $scenario 撞名。
+$selected = $scenarios
+if ($ScenarioId -and $ScenarioId.Count -gt 0) {
+    $selected = @($scenarios | Where-Object { $ScenarioId -contains $_['Id'] })
+    if ($selected.Count -eq 0 -or $null -eq $selected[0]) {
+        throw ("没有匹配的场景：" + ($ScenarioId -join ', '))
+    }
+}
 
 try {
-    foreach ($scenario in $scenarios) {
+    foreach ($scenario in $selected) {
         # 每个场景都从一份干净的记忆文件开始（Seed 可预置记忆值）
         $seed = if ($scenario.Contains('Seed')) { $scenario.Seed } else { $null }
         Reset-Settings $seed
@@ -297,9 +397,16 @@ try {
             (Lisp-Form (Join-Path $lispDir 'Harness.lsp')),
             (Lisp-Form (Join-Path $lispDir $scenario.Fixture)),
             'NETLOAD',
-            (ConvertTo-Slash $dllPath),
-            $scenario.Command
+            (ConvertTo-Slash $dllPath)
         )
+        # Pre：场景主命令之前要执行的准备命令（例如先 PIPEBREAK 造缺口，再 PIPEBREAK2S 转换）
+        if ($scenario.Contains('Pre')) {
+            foreach ($pre in $scenario.Pre) {
+                $lines += $pre.Command
+                $lines += @($pre.Input)
+            }
+        }
+        $lines += $scenario.Command
         $lines += $scenario.Input
         $lines += @(
             (Lisp-Form (Join-Path $lispDir $scenario.Check)),
@@ -401,6 +508,12 @@ try {
         }
     }
 }
+catch {
+    # 脚本自身出错：判失败并保留临时目录，方便回看现场。
+    $exitCode = 1
+    Write-Host ("[异常] " + $_.Exception.Message) -ForegroundColor Red
+    throw
+}
 finally {
     if ($null -ne $settingsBackupBytes) {
         [System.IO.File]::WriteAllBytes($settingsPath, $settingsBackupBytes)
@@ -408,13 +521,23 @@ finally {
     else {
         Remove-Item -Path $settingsPath -Force -ErrorAction SilentlyContinue
     }
+
+    # 临时目录收尾：本次通过就删；失败/异常或 -KeepArtifacts 才留下（数量由启动时的清理兜底）。
+    if (-not $KeepArtifacts -and $exitCode -eq 0) {
+        Remove-Item -Path $tempRoot -Recurse -Force -ErrorAction SilentlyContinue
+        $tempKept = $false
+    }
+    else {
+        $tempKept = $true
+    }
 }
 
 # ---------------------------------------------------------------- 注册表自检
 # /isolate 生效的话，真实配置里不该出现 FileDialog / CommandDialogs 的偏离记录。
 # 这两条正是脚本在 .scr 里设过的系统变量——一旦出现，说明隔离没生效，用户环境已被污染。
 
-$profileKey = 'HKCU:\Software\Autodesk\AutoCAD\R25.0\ACAD-8117:804\FixedProfile\General Configuration'
+$profileSubKey = 'Software\Autodesk\AutoCAD\R25.0\ACAD-8117:804\FixedProfile\General Configuration'
+$profileKey = 'HKCU:\' + $profileSubKey
 $regClean = $true
 if (Test-Path $profileKey) {
     $key = Get-Item -LiteralPath $profileKey
@@ -423,10 +546,19 @@ if (Test-Path $profileKey) {
         if ($key.Property -contains $name) { $leaked += ('{0}={1}' -f $name, $key.GetValue($name)) }
     }
     if ($leaked.Count -gt 0) {
-        $regClean = $false
-        $exitCode = 1
-        Write-Host ('[注册表] 真实配置被写入偏离记录：{0}' -f ($leaked -join ', ')) -ForegroundColor Red
-        Write-Host '         /isolate 没生效，请检查 accoreconsole 参数（若你刚用过 AutoCAD 图形界面可忽略）。' -ForegroundColor Red
+        $fileTime = 0L
+        try { $fileTime = [CfRegProbe]::LastWriteFileTime($profileSubKey) } catch { }
+        $lastWrite = if ($fileTime -gt 0) { [DateTime]::FromFileTime($fileTime) } else { $null }
+        $writtenDuringRun = ($null -ne $lastWrite) -and ($lastWrite -ge $runStart.AddSeconds(-2))
+        if ($writtenDuringRun) {
+            $regClean = $false
+            $exitCode = 1
+            Write-Host ('[注册表] 本次运行写入了真实配置：{0}（键最后写入 {1:yyyy-MM-dd HH:mm:ss}）' -f ($leaked -join ', '), $lastWrite) -ForegroundColor Red
+            Write-Host '         /isolate 没生效，请检查 accoreconsole 参数。' -ForegroundColor Red
+        }
+        else {
+            Write-Host ('[注册表] 历史偏离记录（{0}），键最后写入 {1}，早于本次运行，不是本次造成的。' -f ($leaked -join ', '), $(if ($lastWrite) { $lastWrite.ToString('yyyy-MM-dd HH:mm:ss') } else { '未知' })) -ForegroundColor Yellow
+        }
     }
 }
 if ($regClean) { Write-Host '[注册表] 真实 AutoCAD 配置未被改动（/isolate 生效）。' -ForegroundColor Green }
@@ -436,12 +568,15 @@ if ($regClean) { Write-Host '[注册表] 真实 AutoCAD 配置未被改动（/is
 Write-Host ''
 Write-Host '================ 端到端验收汇总 ================' -ForegroundColor Cyan
 $results | Format-Table -AutoSize | Out-String | Write-Host
-Write-Host ("临时目录（保留供排查）：{0}" -f $tempRoot) -ForegroundColor DarkGray
+Write-Host ("临时目录：{0}" -f $(if ($tempKept) { $tempRoot + '（保留供排查）' } else { '已清理' })) -ForegroundColor DarkGray
 
 $totalPass = ($results | Measure-Object -Property Pass -Sum).Sum
 $totalFail = ($results | Measure-Object -Property Fail -Sum).Sum
 if ($exitCode -eq 0) {
     Write-Host ("结果：全部通过（{0} 项断言，{1} 个场景）" -f $totalPass, $results.Count) -ForegroundColor Green
+}
+elseif ($totalFail -eq 0) {
+    Write-Host ("结果：断言全部通过（{0} 项，{1} 个场景），但环境自检未通过（见上）。" -f $totalPass, $results.Count) -ForegroundColor Yellow
 }
 else {
     Write-Host ("结果：存在失败（通过 {0}，失败 {1}）" -f $totalPass, $totalFail) -ForegroundColor Red

@@ -64,6 +64,12 @@ namespace ChemForge.Models.Block.BlockAttr
         /// <summary>上次的线型名（原 LTYPELIST，存文本）</summary>
         public string LinetypeName { get; set; } = string.Empty;
 
+        /// <summary>上次的打印样式名（存文本；图纸没有命名打印样式时为空）</summary>
+        public string PlotStyleName { get; set; } = string.Empty;
+
+        /// <summary>上次的注释性三态下拉索引：0 = 不修改，1 = 是，2 = 否</summary>
+        public int AnnotativeIndex { get; set; }
+
         /// <summary>
         /// 把记忆里的下拉索引钳到候选表范围内，越界一律回落为 0（= 不修改）。
         ///

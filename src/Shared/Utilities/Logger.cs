@@ -27,6 +27,15 @@ namespace ChemForge.Utilities
             RotateIfUnusable(_logFilePath);
         }
 
+        /// <summary>
+        /// 当前日志文件完整路径（未初始化时为 null）。
+        /// 供命令行提示、错误信息里回显「日志在哪」。
+        /// </summary>
+        public static string LogFilePath
+        {
+            get { return _logFilePath; }
+        }
+
         /// <summary>日志文件超过该大小即轮转，避免无限增长</summary>
         private const long MaxLogBytes = 4L * 1024 * 1024;
 

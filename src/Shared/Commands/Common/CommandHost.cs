@@ -163,6 +163,12 @@ namespace ChemForge.Commands.Common
 
                 editor.WriteMessage("\n[" + command + "] 执行失败：");
                 WriteException(editor, ex);
+
+                string logPath = Logger.LogFilePath;
+                if (!string.IsNullOrEmpty(logPath))
+                {
+                    editor.WriteMessage("\n    日志：" + logPath);
+                }
             }
             catch (System.Exception)
             {

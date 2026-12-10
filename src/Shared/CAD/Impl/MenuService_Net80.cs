@@ -52,6 +52,11 @@ namespace ChemForge.CAD.Impl
     {
         private static bool _hooked;
 
+        // 启动阶段只登记事件，不碰 CUIx/COM/文档；真正维护延迟到首个文档激活。
+        private static bool _deferredMenuHooked;
+        private static bool _deferredMenuInitialized;
+        private static string _deferredCuixPath;
+
         // 菜单栏项的补挂复查：需要走几次 COM 调用（MenuGroups → Menus → OnMenuBar），
         // 比 GetSystemVariable 重，单独节流；2 秒足够快（用户看不到缺口），也足够轻
         private static readonly TimeSpan MenuBarItemCheckInterval = TimeSpan.FromSeconds(2);
@@ -65,6 +70,43 @@ namespace ChemForge.CAD.Impl
 
         /// <inheritdoc />
         public void EnsureMenuLoaded(string cuixPath)
+        {
+            if (string.IsNullOrWhiteSpace(cuixPath))
+                throw new ArgumentException("CUIx 菜单文件路径不能为空。", nameof(cuixPath));
+
+            // 启动阶段只登记事件：不读文档数、不碰 GetSupportDirectory()/CUIx/COM。
+            // 更新插件后首次启动停在开始页时，任何文档/菜单 COM 访问都可能让宿主
+            // 现场建一张默认图；这里等用户真正打开或新建图纸后再维护菜单。
+            if (_deferredMenuHooked)
+                return;
+
+            _deferredMenuHooked = true;
+            _deferredCuixPath = cuixPath;
+
+            Autodesk.AutoCAD.ApplicationServices.Core.Application.DocumentManager.DocumentActivated +=
+                (s, e) =>
+                {
+                    if (_deferredMenuInitialized) return;
+                    try
+                    {
+                        EnsureMenuLoadedAfterFirstDocument(_deferredCuixPath);
+                        _deferredMenuInitialized = true;
+                    }
+                    catch (System.Exception ex)
+                    {
+                        // 不置位，后续文档激活时再试一次；避免第一次 COM 忙时永久放弃菜单维护。
+                        Logger.Error("首个文档激活后的菜单维护失败，将在下次文档激活时重试。", ex);
+                    }
+                };
+
+            Logger.Info("启动阶段不访问文档/菜单 COM；CUIx 维护与菜单初始化延迟到首个 DocumentActivated。");
+        }
+
+        /// <summary>
+        /// 首个文档真正激活后再做菜单维护。此时已有用户图纸，
+        /// GetSupportDirectory()/MenuGroups 等 COM 调用不会再促使宿主新建默认图。
+        /// </summary>
+        private static void EnsureMenuLoadedAfterFirstDocument(string cuixPath)
         {
             // 说明：这里曾经先调用 EnsureMenuInBar()（COM 运行时把菜单插进菜单栏）。
             // 菜单栏显示已改由**声明式挂载**负责（ChemForge.cuix 局部菜单 + 根菜单
@@ -87,16 +129,9 @@ namespace ChemForge.CAD.Impl
             // 历史遗留条目（旧版插件用 COM 补挂留下的）改由本机部署脚本在 CAD 关闭时
             // 清理，运行时不再触碰注册表。
 
-            // 经典菜单栏在工作空间「草图与注释」/新建图纸下默认是关闭的（MENUBAR=0）。
-            // ChemForge 项是 AutoCAD 在**构建菜单栏那一刻**从工作空间 WSPop 追加进去的，
-            // 之后再打开「显示菜单栏」只会按配置文件的布局建栏，ChemForge 不会被补进来
-            // （实测：启动时 MENUBAR=0 → 手动打开菜单栏后栏里只有 12 个出厂菜单 + Express）。
-            // 用户的目标就是让 ChemForge 出现在菜单栏，故每次启动统一置 MENUBAR=1。
-            EnsureClassicMenuBarVisible();
-
-            // 主窗口若残留「总在最前」标志（AutoCAD 偶发），启动时清一次，
-            // 避免 CAD 盖在其它软件上面（详见 EnsureMainWindowNotTopmost）
-            EnsureMainWindowNotTopmost();
+            // 经典菜单/置顶修正放到“确认有活动图纸”之后执行：
+            // 更新插件后的第一次启动常停在开始页，此时无文档 + COM MenuGroups
+            // 会促使 AutoCAD 建一张默认图；先只维护 CUIx，菜单等 DocumentActivated 再挂。
 
             // 说明：这里曾经调用 EnsureFileDialogsEnabled() 并挂钩 DocumentCreated 事件，
             // 每次启动与每张图打开都把 FILEDIA 强写为 1。该做法已删除 —— 它兜的是 AutoCAD 自身的
@@ -126,12 +161,12 @@ namespace ChemForge.CAD.Impl
 
             HookRibbonEvents();
 
-            // 启动早期先试一次菜单栏项补挂：CUIx 常常还没被 CAD 加载完，失败也无妨
-            // （文档激活钩子会再试，且内部有 2 秒节流）。
+            // 首个文档已激活，此时再补经典菜单/置顶状态；后续换图由 HookRibbonEvents 处理。
+            EnsureClassicMenuBarVisible();
             EnsureMenuBarItem();
+            EnsureMainWindowNotTopmost();
 
-            // 声明式功能区选项卡只自检一次，**不创建**（创建等于掩盖部署缺失）
-            CheckDeclarativeRibbonTab();
+            Logger.Info($"首个文档已激活，菜单维护完成（CUIx 提示路径：{cuixPath}）。");
         }
 
         /// <summary>

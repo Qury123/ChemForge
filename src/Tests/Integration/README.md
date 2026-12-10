@@ -1,4 +1,4 @@
-﻿# 端到端验收（AutoCAD Core Console）
+# 端到端验收（AutoCAD Core Console）
 
 `PIPEBREAK` / `INSTBREAK` 的**几何结果**自动化验收。单元测试（`src\Tests`，MSTest）只覆盖菜单、
 命令名这类纯逻辑；打断引擎重度依赖 AutoCAD API，只能放到**真实 AutoCAD 内核**里验，这个目录就是干这个的。
@@ -14,8 +14,16 @@ powershell -ExecutionPolicy Bypass -File src\Tests\Integration\Run-IntegrationTe
 | `-AcadDir` | `C:\Program Files\Autodesk\AutoCAD 2025` | 需要里面的 `accoreconsole.exe` |
 | `-SkipBuild` | 关 | 跳过 `dotnet build`，直接用 `deploy\Bundle` 里现有的 DLL |
 | `-TimeoutSeconds` | `180` | 单场景超时；超时杀掉 `accoreconsole` 并判该场景失败 |
+| `-KeepArtifacts` | 关 | 强制保留本次临时目录（用于排查） |
+| `-KeepRuns` | `3` | 最多保留几份临时目录（含本次），启动时先按此清掉更早的 |
 
-退出码 0 = 全部断言通过。日志与生成的脚本留在 `%TEMP%\cf_e2e_<时间戳>\`，**不删**，方便排查。
+退出码 0 = 全部断言通过。
+
+临时目录 `%TEMP%\cf_e2e_<时间戳>\`（每个场景约 600 MB）：
+
+- **全部通过 → 本次目录直接删除**；失败或脚本异常才保留，方便回看现场。
+- 每次启动先按 `-KeepRuns` 清掉更早的目录，最多留 3 份（约 2 GB）。
+- 不要用「不删方便排查」的旧约定：一次 13 个场景就是 8 GB，堆几十次足以吃掉系统盘。
 
 依赖：AutoCAD（`accoreconsole.exe`）、.NET 8 SDK（PATH 上没有时会自动找 `%USERPROFILE%\.dotnet\dotnet.exe`）、
 Windows PowerShell 5.1（**不需要** PowerShell 7）。

@@ -46,12 +46,18 @@ namespace ChemForge.Core.Block.BlockAttr
             result.ComMirrorWarning = outcome.ComMirrorWarning;
             result.LockedSkippedCount = outcome.LockedSkippedCount;
             result.FailedCount = outcome.FailedCount;
+            result.ConstantSkippedCount = outcome.ConstantSkippedCount;
+            result.VerifyFailedCount = outcome.VerifyFailedCount;
+            result.VerifySample = outcome.VerifySample;
             result.Report = BatchAttrChangeReport.Build(
                 options,
                 selectedTags,
                 outcome.ChangedCount,
                 outcome.LockedSkippedCount,
-                outcome.FailedCount);
+                outcome.FailedCount,
+                outcome.ConstantSkippedCount,
+                outcome.VerifyFailedCount,
+                outcome.VerifySample);
 
             // 只有「目标图层恰为 0」才值得回读校验（用户报过的 0 层显示问题）
             if (options.ModifyProperties

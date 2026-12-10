@@ -46,7 +46,7 @@ namespace ChemForge.UI.Forms.Text.TextColor
             AutoScaleMode = AutoScaleMode.Font;
             Font = SystemFonts.MessageBoxFont;
 
-            // 排版体例照 BLKATTCHANGE（BatchAttrChangeForm）与图块编号面板（NumberingOptionsForm）：
+            // 排版体例照 BLKATTCHANGE（BatchAttrChangePanel）与图块编号面板（NumberingOptionsForm）：
             // 窗体留 8px 外边距，一个根 TableLayoutPanel 纵排各组框，组框之间 6px；
             // 按钮 28 高，"确定" 100 / "取消" 90 靠右下，状态与提示文字走 DimGray。
             // 三组控件都不再写死 Left/Top —— 组框 Dock=Fill，窗体拉大时铺满、拖动即可调整。

@@ -187,6 +187,9 @@ namespace ChemForge.Application
                 {
                     // 名称不再体现"缺口/半圆架桥"：模式（含 S 型）在命令里选，菜单名只标功能
                     new MenuItemDefinition("管线自动打断", "ID_BreakPipe", CommandNames.PipeBreak + " "),
+                    // 缺口转 S 型（PIPEBREAK2S）：图已经用缺口模式断完并保存（不能再重断），
+                    // 事后按几何识别缺口、批量补 S 符号。紧跟管线打断，因为它是同一条流程的后续。
+                    new MenuItemDefinition("缺口转S型", "ID_BreakPipeToS", CommandNames.PipeBreakToS + " "),
                     // 仪表线自动打断（INSTBREAK）：与上一项同引擎，差别是图层要点选两次
                     // （仪表线图层 + 管线图层）、不询问缺口方向（固定打断仪表线）。
                     new MenuItemDefinition("仪表线自动打断", "ID_BreakInstrument", CommandNames.InstrumentBreak + " "),

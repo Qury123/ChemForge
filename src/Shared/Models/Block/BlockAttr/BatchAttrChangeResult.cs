@@ -23,6 +23,15 @@ namespace ChemForge.Models.Block.BlockAttr
         /// <summary>提升为可写失败而跳过的属性处数（极少见）</summary>
         public int FailedCount { get; set; }
 
+        /// <summary>常量属性被跳过的处数（常量属性的值不可修改）</summary>
+        public int ConstantSkippedCount { get; set; }
+
+        /// <summary>写后同事务回读、发现不一致的属性处数</summary>
+        public int VerifyFailedCount { get; set; }
+
+        /// <summary>回读不一致的示例（标签 + 字段）</summary>
+        public string VerifySample { get; set; }
+
         /// <summary>命令行 / 弹窗用的多行报告文本</summary>
         public string Report { get; set; } = string.Empty;
 

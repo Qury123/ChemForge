@@ -106,19 +106,24 @@ namespace ChemForge.Tests.Application
         }
 
         [TestMethod]
-        public void ToolsMenu_ContainsBreakPipeAndBreakInstrumentCommands()
+        public void ToolsMenu_ContainsBreakPipeToSAndBreakInstrumentCommands()
         {
             var items = MenuDefinition.Menus[3].Children;
-            Assert.AreEqual(2, items.Count);
+            Assert.AreEqual(3, items.Count);
 
             Assert.AreEqual("管线自动打断", items[0].DisplayTitle);
             // 管线打断命令名即 PIPEBREAK（历史命令名，无别名）
             Assert.AreEqual("PIPEBREAK ", items[0].Macro);
 
+            // 缺口转 S 型（PIPEBREAK2S）：图已用缺口模式断完并保存（不能再重断），
+            // 事后按几何识别缺口、批量补 S 符号。命名与 PIPEBREAK 同族，菜单紧跟管线打断。
+            Assert.AreEqual("缺口转S型", items[1].DisplayTitle);
+            Assert.AreEqual("PIPEBREAK2S ", items[1].Macro);
+
             // 仪表线自动打断：与管线打断同引擎，差别是图层点选两次、固定打断仪表线，
             // 因此不询问缺口方向。命令名 INSTBREAK = INSTRument + BREAK。
-            Assert.AreEqual("仪表线自动打断", items[1].DisplayTitle);
-            Assert.AreEqual("INSTBREAK ", items[1].Macro);
+            Assert.AreEqual("仪表线自动打断", items[2].DisplayTitle);
+            Assert.AreEqual("INSTBREAK ", items[2].Macro);
 
             // 仪表块自动编号（TAGNO）2026-10-14 从菜单与功能区摘掉：业务尚未实现
             // （NumberInstCommand 里仍是 TODO，只打印编号、不读不写图纸）。
@@ -167,7 +172,7 @@ namespace ChemForge.Tests.Application
             var commands = new List<MenuItemDefinition>();
             CollectCommands(MenuDefinition.Menus, commands);
 
-            Assert.IsTrue(commands.Count >= 6, "应至少登记 6 个命令项（TANGLE / TWIDTH 取消、RENBLK / BLKCNT 下架、TAGNO 摘掉、新增 INSTBREAK 后为 6 项）。");
+            Assert.IsTrue(commands.Count >= 7, "应至少登记 7 个命令项（TANGLE / TWIDTH 取消、RENBLK / BLKCNT 下架、TAGNO 摘掉、新增 INSTBREAK 与 PIPEBREAK2S 后为 7 项）。");
             foreach (var command in commands)
             {
                 Assert.IsTrue(command.Macro.EndsWith(" ", StringComparison.Ordinal),
@@ -188,6 +193,7 @@ namespace ChemForge.Tests.Application
                 { "ID_TextColor", CommandNames.TextColor },
                 { "ID_BatchAttrChange", CommandNames.BatchAttrChange },
                 { "ID_BreakPipe", CommandNames.PipeBreak },
+                { "ID_BreakPipeToS", CommandNames.PipeBreakToS },
                 { "ID_BreakInstrument", CommandNames.InstrumentBreak },
                 { "ID_BlockNumber", CommandNames.BlockNumber },
                 { "ID_About", CommandNames.ChemForge }

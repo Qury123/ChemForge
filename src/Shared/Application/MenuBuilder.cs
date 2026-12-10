@@ -34,7 +34,7 @@ namespace ChemForge.Application
                 }
 
                 service.EnsureMenuLoaded(cuixPath);
-                Logger.Info("ChemForge 菜单加载完成。");
+                Logger.Info("ChemForge 菜单服务初始化完成（Net80 在首个文档激活后执行菜单维护）。");
             }
             catch (System.Exception ex)
             {

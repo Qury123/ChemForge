@@ -353,6 +353,29 @@ function Get-EntryText($zip, $name) {
     return $t
 }
 
+# 支持目录里的 ChemForge.cuix 是否缺少引导文件里的菜单宏。
+# v1.2.5 修正：升级时不能只在"文件不存在"时复制 —— AutoCAD 在启动阶段就按 Support
+# 里的旧 CUIx 构建菜单栏，插件启动后重建的文件要等**下次启动**才生效，用户看到的就是
+# "新菜单没装上"。安装时 CAD 必须关闭，这里直接把缺少的宏补上，装完第一次启动就能看到。
+function Test-CuixMissingMacros([string]$supportPath, [string]$sourcePath) {
+    $want = @{}
+    $z = [System.IO.Compression.ZipFile]::OpenRead($sourcePath)
+    try {
+        $t = Get-EntryText $z 'MenuGroup.cui'
+        if ($t) { foreach ($m in [regex]::Matches($t, '<MenuMacro UID="([^"]+)"')) { $want[$m.Groups[1].Value] = $true } }
+    } finally { $z.Dispose() }
+    if ($want.Count -eq 0) { return $false }
+
+    $have = @{}
+    $z2 = [System.IO.Compression.ZipFile]::OpenRead($supportPath)
+    try {
+        $t2 = Get-EntryText $z2 'MenuGroup.cui'
+        if ($t2) { foreach ($m in [regex]::Matches($t2, '<MenuMacro UID="([^"]+)"')) { $have[$m.Groups[1].Value] = $true } }
+    } finally { $z2.Dispose() }
+    foreach ($k in $want.Keys) { if (-not $have.ContainsKey($k)) { return $true } }
+    return $false
+}
+
 function Set-EntryText($zip, $name, $text, [bool]$hasBom) {
     $e = $zip.GetEntry($name)
     $out = $e.Open()
@@ -403,7 +426,18 @@ foreach ($dir in $supportDirs) {
             }
         }
         else {
-            Write-Output '  ChemForge.cuix 已存在（插件启动时自动保持最新）'
+            # 升级场景（v1.2.5）：旧文件存在时不能只提示"插件会自动保持最新" ——
+            # AutoCAD 启动时就按旧 CUIx 建好菜单栏，插件启动后重建的文件下次启动才生效，
+            # 用户看到的就是"新菜单没装上"。安装时 CAD 必须关闭，这里直接覆盖。
+            if ((Test-Path $CuixSource) -and (Test-CuixMissingMacros $cuixInSupport $CuixSource)) {
+                $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+                Copy-Item $cuixInSupport ($cuixInSupport + '.bak-' + $stamp) -Force
+                Copy-Item $CuixSource $cuixInSupport -Force
+                Write-Output ("  已更新 ChemForge.cuix，补入新菜单项（原文件备份为 .bak-{0}）" -f $stamp)
+            }
+            else {
+                Write-Output '  ChemForge.cuix 已是最新（无需覆盖）'
+            }
         }
     }
 

@@ -32,8 +32,17 @@
          固定成仪表线图层、图层要点选两次。同条件，只对 AutoCAD 目标编。 -->
     <Compile Include="$(MSBuildThisFileDirectory)Commands\Pipe\InstrumentBreakCommand.cs"
                Condition="$(DefineConstants.Contains('NET48')) Or $(DefineConstants.Contains('NET80'))" />
+    <!-- 缺口转 S 型（PIPEBREAK2S）：把已保存的缺口断线批量补成 S 型，不恢复原线。
+         菜单紧跟「管线自动打断」，与它同条件。 -->
+    <Compile Include="$(MSBuildThisFileDirectory)Commands\Pipe\PipeBreakToSCommand.cs"
+               Condition="$(DefineConstants.Contains('NET48')) Or $(DefineConstants.Contains('NET80'))" />
     <Compile Include="$(MSBuildThisFileDirectory)Core\Numbering\NumberingEngine.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Core\Pipe\PipeBreakEngine.cs"
+               Condition="$(DefineConstants.Contains('NET48')) Or $(DefineConstants.Contains('NET80'))" />
+    <!-- 缺口几何配对：纯托管（只认 double），不引用任何 AutoCAD 类型，故无条件编译，
+         可直接被单元测试覆盖。PIPEBREAK2S 与未来其他"按几何反推"的功能都可复用。 -->
+    <Compile Include="$(MSBuildThisFileDirectory)Core\Pipe\GapMatcher.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Core\Pipe\PipeBreakToSEngine.cs"
                Condition="$(DefineConstants.Contains('NET48')) Or $(DefineConstants.Contains('NET80'))" />
     <!-- PIPEBREAK / INSTBREAK 的跨图纸记忆（上次宽度 / 上次管线图层 / 上次仪表线图层）。改前存在 USERR1/USERS1 里，
          那是「图纸」级变量，会把插件数据写进用户的每一张 DWG；现在落在运行时目录下的
@@ -76,10 +85,12 @@
          故 Net48 工程直接引用 lib\Acad2020 里随 AutoCAD 2025 一并复制进来的那一份即可。
          按 $(UseWindowsForms) 条件包含：Net80 与 Net48 都设 true，两个目标都编。 -->
     <Compile Include="$(MSBuildThisFileDirectory)Commands\Block\BlockAttr\BatchAttrChangeCommand.cs" Condition="'$(UseWindowsForms)' == 'true'" />
+    <Compile Include="$(MSBuildThisFileDirectory)Commands\Block\BlockAttr\BatchAttrChangeDiagnosticsCommands.cs" Condition="'$(UseWindowsForms)' == 'true'" />
     <Compile Include="$(MSBuildThisFileDirectory)Core\Block\BlockAttr\BatchAttrChangeCollector.cs" Condition="'$(UseWindowsForms)' == 'true'" />
     <Compile Include="$(MSBuildThisFileDirectory)Core\Block\BlockAttr\BatchAttrChangeEngine.cs" Condition="'$(UseWindowsForms)' == 'true'" />
     <Compile Include="$(MSBuildThisFileDirectory)Core\Block\BlockAttr\BatchAttrChangeMemoryStore.cs" Condition="'$(UseWindowsForms)' == 'true'" />
     <Compile Include="$(MSBuildThisFileDirectory)Core\Block\BlockAttr\BatchAttrChangeReport.cs" Condition="'$(UseWindowsForms)' == 'true'" />
+    <Compile Include="$(MSBuildThisFileDirectory)Core\Block\BlockAttr\BatchAttrSnapshotReader.cs" Condition="'$(UseWindowsForms)' == 'true'" />
     <Compile Include="$(MSBuildThisFileDirectory)Core\Block\BlockAttr\BatchAttrChangeWriter.cs" Condition="'$(UseWindowsForms)' == 'true'" />
     <Compile Include="$(MSBuildThisFileDirectory)Core\Block\BlockAttr\BlockEffectiveNameResolver.cs" Condition="'$(UseWindowsForms)' == 'true'" />
     <Compile Include="$(MSBuildThisFileDirectory)Models\Block\BlockAttr\BatchAttrChangeContext.cs" Condition="'$(UseWindowsForms)' == 'true'" />
@@ -93,7 +104,12 @@
     <Compile Include="$(MSBuildThisFileDirectory)Models\Block\BlockAttr\BatchAttrChangeSessionState.cs" Condition="'$(UseWindowsForms)' == 'true'" />
     <Compile Include="$(MSBuildThisFileDirectory)Models\Block\BlockAttr\BatchAttrChangeTables.cs" Condition="'$(UseWindowsForms)' == 'true'" />
     <Compile Include="$(MSBuildThisFileDirectory)Models\Block\BlockAttr\BatchAttrChangeTargets.cs" Condition="'$(UseWindowsForms)' == 'true'" />
-    <Compile Include="$(MSBuildThisFileDirectory)UI\Forms\Block\BlockAttr\BatchAttrChangeForm.cs" Condition="'$(UseWindowsForms)' == 'true'" />
+    <Compile Include="$(MSBuildThisFileDirectory)Models\Block\BlockAttr\BatchAttrApplyState.cs" Condition="'$(UseWindowsForms)' == 'true'" />
+    <Compile Include="$(MSBuildThisFileDirectory)Models\Block\BlockAttr\BatchAttrApplyRequest.cs" Condition="'$(UseWindowsForms)' == 'true'" />
+    <Compile Include="$(MSBuildThisFileDirectory)Models\Block\BlockAttr\BatchAttrSnapshots.cs" Condition="'$(UseWindowsForms)' == 'true'" />
+    <Compile Include="$(MSBuildThisFileDirectory)UI\Theme\UiTheme.cs" Condition="'$(UseWindowsForms)' == 'true'" />
+    <!-- 2026-12-09 整体搬入 APP 的块属性批量编辑器（Core/UI/Adapter 原样拷贝，命名空间保留） -->
+    <Compile Include="$(MSBuildThisFileDirectory)BlockAttrEditor\**\*.cs" Condition="'$(UseWindowsForms)' == 'true'" />
     <!-- 关于对话框（命令 CHEMFORGE 的弹窗）：WinForms，只在启用 WinForms 的工程里编译
          （Net80 与 Net48 都设 UseWindowsForms=true，CommonCommands.cs 里对应分支用
          #if NET80 || NET48 同步放行） -->

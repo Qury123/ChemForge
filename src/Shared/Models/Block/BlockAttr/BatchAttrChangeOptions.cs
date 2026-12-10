@@ -81,6 +81,18 @@ namespace ChemForge.Models.Block.BlockAttr
         /// </summary>
         public int? LineWeight { get; set; }
 
+        /// <summary>
+        /// 是否注释性；null = 不修改。
+        /// 注释性是 AutoCAD 2010 之后才有的属性，通过反射读写以兼容两代 SDK。
+        /// </summary>
+        public bool? Annotative { get; set; }
+
+        /// <summary>
+        /// 目标打印样式名；null / 空字符串 = 不修改。
+        /// 只有图纸使用「命名打印样式」时才有可选项，否则下拉里只有「不修改」。
+        /// </summary>
+        public string PlotStyleName { get; set; }
+
         // ---------- 范围 ----------
 
         /// <summary>修改范围（原对话框的 OPT_CUR / OPT_ALL 单选）</summary>
@@ -107,7 +119,7 @@ namespace ChemForge.Models.Block.BlockAttr
 
         /// <summary>
         /// 特性区是否至少填了一项 ——
-        /// 图层 / 颜色 / 线型 / 线宽 任一非空即为 true。
+        /// 图层 / 颜色 / 线型 / 线宽 / 注释性 / 打印样式 任一非空即为 true。
         /// </summary>
         public bool HasAnyPropertyField
         {
@@ -116,7 +128,9 @@ namespace ChemForge.Models.Block.BlockAttr
                 return !string.IsNullOrEmpty(LayerName)
                     || ColorIndex.HasValue
                     || !string.IsNullOrEmpty(LinetypeName)
-                    || LineWeight.HasValue;
+                    || LineWeight.HasValue
+                    || Annotative.HasValue
+                    || !string.IsNullOrEmpty(PlotStyleName);
             }
         }
 

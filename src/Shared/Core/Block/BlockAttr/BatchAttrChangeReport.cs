@@ -25,13 +25,19 @@ namespace ChemForge.Core.Block.BlockAttr
         /// <param name="changedCount">更新的属性处数</param>
         /// <param name="lockedSkippedCount">位于锁定图层、被整体跳过的属性处数</param>
         /// <param name="failedCount">打开失败、被跳过的属性处数</param>
+        /// <param name="constantSkippedCount">常量属性被跳过的处数</param>
+        /// <param name="verifyFailedCount">回读不一致的处数</param>
+        /// <param name="verifySample">回读不一致的示例</param>
         /// <returns>多行报告文本</returns>
         public static string Build(
             BatchAttrChangeOptions options,
             IList<string> tags,
             int changedCount,
             int lockedSkippedCount = 0,
-            int failedCount = 0)
+            int failedCount = 0,
+            int constantSkippedCount = 0,
+            int verifyFailedCount = 0,
+            string verifySample = null)
         {
             if (options == null)
             {
@@ -52,6 +58,19 @@ namespace ChemForge.Core.Block.BlockAttr
             if (failedCount > 0)
             {
                 builder.Append("\n有 ").Append(failedCount).Append(" 处属性打开失败，已跳过。");
+            }
+
+            if (constantSkippedCount > 0)
+            {
+                builder.Append("\n有 ").Append(constantSkippedCount)
+                    .Append(" 处常量属性的值不能修改，已跳过（其它字段仍按设置处理）。");
+            }
+
+            if (verifyFailedCount > 0)
+            {
+                builder.Append("\n有 ").Append(verifyFailedCount)
+                    .Append(" 处写完回读不一致（示例：").Append(verifySample ?? "—")
+                    .Append("），请复查图纸或关闭后重试。");
             }
 
             builder.Append("\n所选属性标签：");
@@ -157,6 +176,16 @@ namespace ChemForge.Core.Block.BlockAttr
                 if (options.LineWeight.HasValue)
                 {
                     parts.Add("线宽=" + BatchAttrChangeTables.LineWeightLabel(options.LineWeight.Value));
+                }
+
+                if (options.Annotative.HasValue)
+                {
+                    parts.Add("注释性=" + (options.Annotative.Value ? "是" : "否"));
+                }
+
+                if (!string.IsNullOrEmpty(options.PlotStyleName))
+                {
+                    parts.Add("打印样式「" + options.PlotStyleName + "」");
                 }
             }
 

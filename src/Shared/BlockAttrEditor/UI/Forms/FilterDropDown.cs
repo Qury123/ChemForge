@@ -1,0 +1,374 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+
+namespace BlockAttrEditor.UI.Forms
+{
+    /// <summary>
+    /// 列筛选下拉菜单，仿 Excel 的"按值筛选"面板：
+    /// 顶部搜索框（实时过滤）→ 复选列表（首项"全选"）→ 底部确定/取消。
+    /// 不承载业务规则，只返回用户勾选的值集合。
+    ///
+    /// 用 CheckedListBox/TextBox 基础控件而非 ContextMenuStrip/ToolStrip（宿主下有渲染风险）；
+    /// 无边框、显示在表头下方，点击外部或 Esc 等同取消。
+    /// </summary>
+    public class FilterDropDown : Form
+    {
+        private const int MenuWidth = 250;
+        private const int ListRowH = 16;
+        // 列表高度固定：面板恒为同一尺寸的长方形，不随列内不同值数量变化。
+        // 值少于此行数时留白，多于时滚动。
+        private const int FixedVisibleRows = 8;
+        private const int MarginX = UiTheme.SpaceS;
+        private const int TopPad = UiTheme.SpaceS;
+
+        private const string SelectAllText = "（全选）";
+        private const string BlankText = "（空白）";
+
+        private readonly TextBox _search;
+        private readonly CheckedListBox _list;
+        private readonly List<string> _values = new List<string>();      // 全部真实值（含空串）
+        private readonly List<string> _shown = new List<string>();       // 当前显示项对应的真实值
+        private readonly HashSet<string> _checked = new HashSet<string>(StringComparer.Ordinal);
+        private readonly OutsideClickFilter _filter;
+        private bool _populating;
+        private bool _syncingItems;
+        private bool _closing;
+        private bool _searchPlaceholder = true;   // 搜索框灰色占位文字，不参与过滤
+
+        /// <summary>用户勾选的真实值（空串表示空白项）。</summary>
+        public IList<string> SelectedValues
+        {
+            get { return new List<string>(_checked); }
+        }
+
+        /// <summary>
+        /// values：去重后的真实值（可能含空串）；checkedValues：当前已勾选的真实值。
+        /// anchor：表头倒三角的屏幕坐标，菜单显示在其下方，超出工作区时自动翻转。
+        /// columnName：当前筛选的列名；matchedRows：按现有条件命中的行数，显示在顶部标题。
+        /// </summary>
+        public FilterDropDown(IList<string> values, ICollection<string> checkedValues, Point anchor,
+                              string columnName, int matchedRows)
+        {
+            Text = "筛选";
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            StartPosition = FormStartPosition.Manual;
+            Font = UiTheme.FontBody;
+            BackColor = UiTheme.BgBase;
+
+            if (values != null)
+                foreach (string value in values) _values.Add(value ?? string.Empty);
+            if (checkedValues != null)
+                foreach (string value in checkedValues) _checked.Add(value ?? string.Empty);
+            // 没有条件时默认全选（与新打开 Excel 筛选一致）
+            if (checkedValues == null)
+                foreach (string value in _values) _checked.Add(value);
+
+            int listH = FixedVisibleRows * ListRowH + 2;
+            // 标题行：列名 + 命中数（评审 4.9），让面板标明筛选的是哪一列
+            int titleY = TopPad;
+            int searchY = titleY + UiTheme.LabelH + UiTheme.SpaceXS;
+            int listY = searchY + UiTheme.CtrlH + UiTheme.SpaceXS;
+            int btnY = listY + listH + UiTheme.SpaceS;
+            int clientH = btnY + UiTheme.BtnH + UiTheme.SpaceS + 1;
+            ClientSize = new Size(MenuWidth, clientH);
+
+            string titleText = string.IsNullOrEmpty(columnName) ? "筛选"
+                : columnName + "　共 " + _values.Count + " 个不同值 / 命中 " + matchedRows + " 行";
+            var title = new Label
+            {
+                Text = titleText, AutoSize = false,
+                Location = new Point(MarginX, titleY),
+                Size = new Size(MenuWidth - 2 * MarginX, UiTheme.LabelH),
+                Font = UiTheme.FontBody, ForeColor = UiTheme.TextSub, BackColor = UiTheme.BgBase,
+                TextAlign = ContentAlignment.MiddleLeft
+            };
+            Controls.Add(title);
+
+            // 搜索框：Excel 2013+ 的筛选面板都有，输入即时过滤列表
+            _search = new TextBox
+            {
+                Location = new Point(MarginX, searchY),
+                Size = new Size(MenuWidth - 2 * MarginX, UiTheme.CtrlH),
+                Font = UiTheme.FontBody,
+                ForeColor = UiTheme.TextSub,   // 占位文字用灰色，聚焦后改 TextMain
+                BackColor = UiTheme.BgBase,
+                BorderStyle = BorderStyle.FixedSingle,
+                Text = "搜索值"
+            };
+            _search.TextChanged += (s, e) => { if (!_searchPlaceholder) PopulateList(); };
+            _search.GotFocus += (s, e) =>
+            {
+                if (_searchPlaceholder)
+                {
+                    _search.Text = "";
+                    _search.ForeColor = UiTheme.TextMain;
+                    _searchPlaceholder = false;
+                }
+            };
+            _search.LostFocus += (s, e) =>
+            {
+                if (!_searchPlaceholder && string.IsNullOrEmpty(_search.Text))
+                {
+                    _search.Text = "搜索值";
+                    _search.ForeColor = UiTheme.TextSub;
+                    _searchPlaceholder = true;
+                    PopulateList();
+                }
+            };
+            Controls.Add(_search);
+
+            // 复选列表：首项"全选"，其余为真实值；紧凑行高
+            _list = new CheckedListBox
+            {
+                Location = new Point(MarginX, listY),
+                Size = new Size(MenuWidth - 2 * MarginX, listH),
+                BorderStyle = BorderStyle.FixedSingle,
+                CheckOnClick = true,
+                Font = UiTheme.FontBody,
+                BackColor = UiTheme.BgBase,
+                ForeColor = UiTheme.TextMain,
+                IntegralHeight = false,
+                ItemHeight = ListRowH
+            };
+            _list.ItemCheck += List_ItemCheck;
+            Controls.Add(_list);
+            PopulateList();
+
+            // 底部两个基础按钮，居中；样式统一走 UiTheme
+            int totalBtnW = UiTheme.BtnW * 2 + UiTheme.BtnGap;
+            int btnX = (MenuWidth - totalBtnW) / 2;
+            var ok = UiTheme.CreateButton("确定", true);
+            ok.Location = new Point(btnX, btnY);
+            ok.Click += (s, e) => { Finish(DialogResult.OK); };
+            var cancel = UiTheme.CreateButton("取消", false);
+            cancel.Location = new Point(btnX + UiTheme.BtnW + UiTheme.BtnGap, btnY);
+            cancel.Click += (s, e) => { Finish(DialogResult.Cancel); };
+            Controls.Add(ok);
+            Controls.Add(cancel);
+            CancelButton = cancel;
+            AcceptButton = ok;
+
+            _filter = new OutsideClickFilter(this);
+            Location = FitToScreen(anchor, Size);
+        }
+
+        /// <summary>
+        /// 统一关闭入口：带 _closing 标记，避免按钮/Deactivate/过滤器重复关闭时覆盖结果。
+        /// </summary>
+        private void Finish(DialogResult result)
+        {
+            if (_closing) return;
+            _closing = true;
+            DialogResult = result;
+            Close();
+        }
+
+        /// <summary>
+        /// 点菜单外部（CAD 图纸或面板）时窗体失去激活。AutoCAD 宿主下应用级消息过滤器
+        /// 收不到其它窗口的鼠标消息，Deactivate 是可靠的兜底：等同"确定"，保留勾选。
+        /// </summary>
+        protected override void OnDeactivate(EventArgs e)
+        {
+            base.OnDeactivate(e);
+            if (!_closing && Visible) Finish(DialogResult.OK);
+        }
+
+        /// <summary>按搜索词重建列表，保留已勾选状态。</summary>
+        private void PopulateList()
+        {
+            _populating = true;
+            _list.Items.Clear();
+            _shown.Clear();
+
+            _list.Items.Add(SelectAllText);
+            _shown.Add(null);   // 首项不对应真实值
+            string keyword = _searchPlaceholder ? "" : (_search.Text ?? "");
+            foreach (string value in _values)
+            {
+                string text = value.Length == 0 ? BlankText : value;
+                if (keyword.Length == 0 || text.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    _list.Items.Add(text);
+                    _shown.Add(value);
+                }
+            }
+            for (int i = 1; i < _shown.Count; i++)
+                _list.SetItemChecked(i, _checked.Contains(_shown[i]));
+            RefreshSelectAllState();
+            _populating = false;
+        }
+
+        /// <summary>"全选"项点击时切换所有可见项；其它项更新勾选集合。</summary>
+        private void List_ItemCheck(object sender, ItemCheckEventArgs e)
+        {
+            if (_populating || _syncingItems) return;
+            if (e.Index == 0)
+            {
+                bool selectAll = e.NewValue == CheckState.Checked;
+                _syncingItems = true;
+                try
+                {
+                    for (int i = 1; i < _shown.Count; i++)
+                        _list.SetItemChecked(i, selectAll);
+                }
+                finally { _syncingItems = false; }
+                if (selectAll)
+                {
+                    foreach (string item in _shown) if (item != null) _checked.Add(item);
+                }
+                else
+                {
+                    foreach (string item in _shown) if (item != null) _checked.Remove(item);
+                }
+                return;
+            }
+            string value = e.Index < _shown.Count ? _shown[e.Index] : null;
+            if (value == null) return;
+            if (e.NewValue == CheckState.Checked) _checked.Add(value);
+            else _checked.Remove(value);
+            // 勾选变化后用 BeginInvoke 刷新首项状态，避免在 ItemCheck 内递归改选中态
+            BeginInvoke(new Action(RefreshSelectAllState));
+        }
+
+        private void RefreshSelectAllState()
+        {
+            if (_list.Items.Count == 0) return;
+            _populating = true;
+            try
+            {
+                int checkedCount = 0;
+                for (int i = 1; i < _shown.Count; i++)
+                    if (_list.GetItemChecked(i)) checkedCount++;
+                int total = Math.Max(0, _shown.Count - 1);
+                _list.SetItemChecked(0, total > 0 && checkedCount == total);
+            }
+            finally { _populating = false; }
+        }
+
+        private static Point FitToScreen(Point anchor, Size size)
+        {
+            Screen screen = Screen.FromPoint(anchor);
+            Rectangle area = screen.WorkingArea;
+            int x = anchor.X - MenuWidth / 2;
+            int y = anchor.Y + UiTheme.SpaceS;
+            if (x < area.Left) x = area.Left;
+            if (x + size.Width > area.Right) x = area.Right - size.Width;
+            if (y + size.Height > area.Bottom) y = anchor.Y - size.Height - UiTheme.SpaceS;
+            if (y < area.Top) y = area.Top;
+            return new Point(x, y);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            using (Pen p = new Pen(UiTheme.TableBorder, 1))
+                e.Graphics.DrawRectangle(p, 0, 0, Width - 1, Height - 1);
+        }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (keyData == Keys.Escape)
+            {
+                Finish(DialogResult.Cancel);
+                return true;
+            }
+            return base.ProcessCmdKey(ref msg, keyData);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && _filter != null) _filter.Dispose();
+            base.Dispose(disposing);
+        }
+
+        /// <summary>
+        /// 点击下拉外部等同"确定"：Excel 里勾选即时生效，点外部只是关闭菜单，筛选保留。
+        /// Esc 则等同取消（关闭不改变当前勾选）。
+        ///
+        /// AutoCAD 宿主下，停靠面板的鼠标消息不进 WinForms 应用级消息泵，IMessageFilter
+        /// 和 Deactivate 都收不到；必须用系统级低级鼠标钩子 WH_MOUSE_LL 才能捕获。
+        /// 回调只做坐标比较（微秒级），通过 BeginInvoke 回到 UI 线程关闭，不卡顿。
+        /// 委托必须保持强引用防止 GC 回收，Dispose 时必须卸载钩子。
+        /// </summary>
+        private class OutsideClickFilter : IDisposable
+        {
+            private const int WH_MOUSE_LL = 14;
+            private const int WM_LBUTTONDOWN = 0x0201;
+            private const int WM_RBUTTONDOWN = 0x0204;
+
+            private readonly Form _target;
+            private readonly HookProc _proc;   // 强引用，防止 GC 回收
+            private IntPtr _hook;
+            private bool _disposed;
+
+            [StructLayout(LayoutKind.Sequential)]
+            private struct POINT { public int X, Y; }
+            [StructLayout(LayoutKind.Sequential)]
+            private struct MSLLHOOKSTRUCT
+            {
+                public POINT pt;
+                public int mouseData, flags, time;
+                public IntPtr dwExtraInfo;
+            }
+            private delegate int HookProc(int nCode, IntPtr wParam, IntPtr lParam);
+
+            [DllImport("user32.dll", SetLastError = true)]
+            private static extern IntPtr SetWindowsHookEx(int idHook, HookProc lpfn,
+                IntPtr hMod, uint dwThreadId);
+            [DllImport("user32.dll", SetLastError = true)]
+            private static extern bool UnhookWindowsHookEx(IntPtr hhk);
+            [DllImport("user32.dll")]
+            private static extern int CallNextHookEx(IntPtr hhk, int nCode,
+                IntPtr wParam, IntPtr lParam);
+            [DllImport("kernel32.dll", CharSet = CharSet.Auto)]
+            private static extern IntPtr GetModuleHandle(string lpModuleName);
+
+            public OutsideClickFilter(Form target)
+            {
+                _target = target;
+                _proc = HookCallback;
+                IntPtr module = GetModuleHandle(null);
+                _hook = SetWindowsHookEx(WH_MOUSE_LL, _proc, module, 0);
+            }
+
+            private int HookCallback(int nCode, IntPtr wParam, IntPtr lParam)
+            {
+                if (nCode >= 0 && !_disposed &&
+                    (wParam.ToInt32() == WM_LBUTTONDOWN || wParam.ToInt32() == WM_RBUTTONDOWN) &&
+                    _target != null && !_target.IsDisposed && _target.Visible)
+                {
+                    var data = (MSLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(MSLLHOOKSTRUCT));
+                    Point pt = new Point(data.pt.X, data.pt.Y);
+                    Rectangle menu = _target.RectangleToScreen(_target.ClientRectangle);
+                    if (!menu.Contains(pt))
+                    {
+                        // 钩子回调线程不安全，回到 UI 线程关闭；只投递一次
+                        var dlg = _target as FilterDropDown;
+                        if (dlg != null) dlg.BeginInvoke(new Action(delegate { dlg.Finish(DialogResult.OK); }));
+                        // 吞掉这次点击：若放行，它会继续到达 AutoCAD，点到命令行/
+                        // 工具栏等无效位置时宿主会发出提示音。代价是这一次点击不作用于
+                        // 图纸，用户需再点一次——与"首次点击仅关闭浮层"一致。
+                        // WM_LBUTTONUP 未纳入监听，会自然放行，不会留下悬挂状态。
+                        return 1;
+                    }
+                }
+                return CallNextHookEx(_hook, nCode, wParam, lParam);
+            }
+
+            public void Dispose()
+            {
+                if (_disposed) return;
+                _disposed = true;
+                if (_hook != IntPtr.Zero)
+                {
+                    UnhookWindowsHookEx(_hook);
+                    _hook = IntPtr.Zero;
+                }
+            }
+        }
+    }
+}

@@ -77,7 +77,7 @@ namespace ChemForge.Core.Pipe
         }
 
         /// <summary>源实体属性快照：每条管线只读取一次，避免逐段重复读/查符号表</summary>
-        private sealed class EntityProps
+        internal sealed class EntityProps
         {
             public ObjectId LayerId;
             public ObjectId LinetypeId;
@@ -156,7 +156,7 @@ namespace ChemForge.Core.Pipe
         }
 
         /// <summary>图层点选结果</summary>
-        private enum LayerPick
+        internal enum LayerPick
         {
             /// <summary>已确定图层</summary>
             Ok,
@@ -463,7 +463,7 @@ namespace ChemForge.Core.Pipe
         /// 点选一条线以确定图层；回车（AllowNone）沿用上次记忆。
         /// <paramref name="persist"/> 非空时把点选结果写进跨图纸记忆。
         /// </summary>
-        private static LayerPick PromptLayer(Editor ed, Database db, string message,
+        internal static LayerPick PromptLayer(Editor ed, Database db, string message,
                                              string lastLayer, Action<string> persist,
                                              out string layer)
         {
@@ -1393,7 +1393,7 @@ namespace ChemForge.Core.Pipe
 
         // ==================== 实体属性与拱桥 ====================
 
-        private static EntityProps CaptureProps(Entity src)
+        internal static EntityProps CaptureProps(Entity src)
         {
             var p = new EntityProps
             {
@@ -1417,7 +1417,7 @@ namespace ChemForge.Core.Pipe
         }
 
         /// <summary>用 Id 直接赋值，省掉按名称查符号表的开销；属性只需读一次源实体</summary>
-        private static void ApplyProps(Entity target, EntityProps p)
+        internal static void ApplyProps(Entity target, EntityProps p)
         {
             if (!p.LayerId.IsNull) target.LayerId = p.LayerId;
             if (!p.LinetypeId.IsNull) target.LinetypeId = p.LinetypeId;
@@ -1483,11 +1483,21 @@ namespace ChemForge.Core.Pipe
                                               PipeInfo source, EntityProps props,
                                               BlockTableRecord modelSpace, Transaction tr)
         {
+            double z = A.Z;
+            if (source.Curve is Polyline srcPline) z = srcPline.Elevation;
+            return CreateSCurveSpline(A, B, sWidth, z, props, modelSpace, tr);
+        }
+
+        /// <summary>
+        /// 生成 S 型断线符号（复用入口）：z 由调用方给出（多段线取 Elevation，其余取端点 Z）。
+        /// 供「缺口转S型」在已有缺口两端补画符号，不必重建整条管线。
+        /// </summary>
+        internal static int CreateSCurveSpline(Point3d A, Point3d B, double sWidth, double z,
+                                               EntityProps props,
+                                               BlockTableRecord modelSpace, Transaction tr)
+        {
             try
             {
-                double z = A.Z;
-                if (source.Curve is Polyline srcPline) z = srcPline.Elevation;
-
                 Point3d end1 = new Point3d(A.X, A.Y, z);
                 Point3d end2 = new Point3d(B.X, B.Y, z);
                 Vector3d chord = end2 - end1;

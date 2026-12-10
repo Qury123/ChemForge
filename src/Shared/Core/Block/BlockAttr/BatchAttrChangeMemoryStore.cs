@@ -100,12 +100,14 @@ namespace ChemForge.Core.Block.BlockAttr
                 memory.StyleName = ReadString(root, "StyleName", string.Empty);
                 memory.LayerName = ReadString(root, "LayerName", string.Empty);
                 memory.LinetypeName = ReadString(root, "LinetypeName", string.Empty);
+                memory.PlotStyleName = ReadString(root, "PlotStyleName", string.Empty);
 
                 memory.JustifyIndex = ReadInt(root, "JustifyIndex");
                 memory.BackwardsIndex = ReadInt(root, "BackwardsIndex");
                 memory.UpsideDownIndex = ReadInt(root, "UpsideDownIndex");
                 memory.ColorIndex = ReadInt(root, "ColorIndex");
                 memory.LineWeightIndex = ReadInt(root, "LineWeightIndex");
+                memory.AnnotativeIndex = ReadInt(root, "AnnotativeIndex");
 
                 if (migrating)
                 {
@@ -162,6 +164,7 @@ namespace ChemForge.Core.Block.BlockAttr
             try
             {
                 XElement root = new XElement(RootName);
+                root.SetAttributeValue("version", "2");
 
                 XElement tags = new XElement("Tags");
                 if (memory.Tags != null)
@@ -185,11 +188,13 @@ namespace ChemForge.Core.Block.BlockAttr
                 root.Add(new XElement("StyleName", memory.StyleName ?? string.Empty));
                 root.Add(new XElement("LayerName", memory.LayerName ?? string.Empty));
                 root.Add(new XElement("LinetypeName", memory.LinetypeName ?? string.Empty));
+                root.Add(new XElement("PlotStyleName", memory.PlotStyleName ?? string.Empty));
                 root.Add(new XElement("JustifyIndex", memory.JustifyIndex.ToString(CultureInfo.InvariantCulture)));
                 root.Add(new XElement("BackwardsIndex", memory.BackwardsIndex.ToString(CultureInfo.InvariantCulture)));
                 root.Add(new XElement("UpsideDownIndex", memory.UpsideDownIndex.ToString(CultureInfo.InvariantCulture)));
                 root.Add(new XElement("ColorIndex", memory.ColorIndex.ToString(CultureInfo.InvariantCulture)));
                 root.Add(new XElement("LineWeightIndex", memory.LineWeightIndex.ToString(CultureInfo.InvariantCulture)));
+                root.Add(new XElement("AnnotativeIndex", memory.AnnotativeIndex.ToString(CultureInfo.InvariantCulture)));
 
                 string path = ConfigManager.GetConfigFilePath(FileName);
                 new XDocument(root).Save(path);
