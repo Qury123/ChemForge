@@ -494,7 +494,7 @@ namespace BlockAttrEditor.UI.Forms
         {
             // 面板尺寸由 PaletteSet 管；这里给控件本身设下限，但不能高于 CAD 面板的实际可视高度。
             // 旧值 580 在 768 高屏幕上会把控件撑到 580，PaletteSet 只有 ~533 高，底部按钮被裁。
-            MinimumSize = new Size(480, 420);
+            MinimumSize = new Size(400, 420);
             Resize += Form_Resize;
             Font = FontBody;
             BackColor = BgBase;
