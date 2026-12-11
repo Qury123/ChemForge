@@ -33,6 +33,7 @@ namespace BlockAttrEditor.UI.Forms
 
         private readonly TextBox _search;
         private readonly Panel _listFrame;
+        private readonly CheckBox _selectAll;
         private readonly CheckedListBox _list;
         private readonly CheckBox _addToFilter;
         private readonly bool _hasExistingFilter;
@@ -99,10 +100,11 @@ namespace BlockAttrEditor.UI.Forms
             // 去掉两行标题后，浮层更窄、列表可视行数不变，也少一块视觉噪声。
             int searchY = TopPad;
             int listY = searchY + UiTheme.CtrlH + UiTheme.SpaceXS;
+            int selectH = UiTheme.LabelH + 4;
             int addH = checkedValues != null ? UiTheme.LabelH + 4 : 0;
-            // 列表和“添加到筛选器”共用同一个外框：复选框在框内底部，
-            // 与 Excel/WPS 一致，不再浮在列表边框外面。
-            int frameH = listH + addH;
+            // 列表、“全选”和“添加到筛选器”共用同一个外框；后两者在框内顶部，
+            // 顺序与 Excel/WPS 一致：“（全选）”在上，“将当前所选内容添加到筛选器”紧随其下。
+            int frameH = selectH + addH + listH;
             int btnY = listY + frameH + UiTheme.SpaceS;
             int clientH = btnY + UiTheme.BtnH + UiTheme.SpaceS + 1;
             ClientSize = new Size(MenuWidth, clientH);
@@ -126,7 +128,7 @@ namespace BlockAttrEditor.UI.Forms
             Controls.Add(_search);
 
             // 列表外框：列表本身去边框，由外层 Panel 统一画一个边框；
-            // “添加到筛选器”放在这个框内的底部，视觉上属于列表的一部分。
+            // “全选”和“添加到筛选器”都放在这个框内，顺序与 Excel/WPS 一致。
             _listFrame = new Panel
             {
                 Location = new Point(MarginX, listY),
@@ -136,10 +138,37 @@ namespace BlockAttrEditor.UI.Forms
             };
             Controls.Add(_listFrame);
 
-            // 复选列表：首项"全选"，其余为真实值；紧凑行高
+            _selectAll = new CheckBox
+            {
+                Text = SelectAllText,
+                AutoSize = false,
+                Location = new Point(5, 2),
+                Size = new Size(MenuWidth - 2 * MarginX - 10, selectH - 2),
+                Font = UiTheme.FontBody,
+                ForeColor = UiTheme.TextMain,
+                BackColor = UiTheme.BgBase
+            };
+            _selectAll.CheckedChanged += SelectAll_CheckedChanged;
+            _listFrame.Controls.Add(_selectAll);
+
+            _addToFilter = new CheckBox
+            {
+                Text = "将当前所选内容添加到筛选器",
+                AutoSize = false,
+                Location = new Point(5, selectH),
+                Size = new Size(MenuWidth - 2 * MarginX - 10, Math.Max(addH, 24)),
+                Font = UiTheme.FontBody,
+                ForeColor = UiTheme.TextMain,
+                BackColor = UiTheme.BgBase,
+                Visible = _hasExistingFilter,
+                Checked = false
+            };
+            if (_hasExistingFilter) _listFrame.Controls.Add(_addToFilter);
+
+            // 复选列表：只放真实值；“全选”已移到列表上方。
             _list = new CheckedListBox
             {
-                Location = new Point(1, 1),
+                Location = new Point(1, selectH + addH),
                 Size = new Size(MenuWidth - 2 * MarginX - 2, listH - 2),
                 BorderStyle = BorderStyle.None,
                 CheckOnClick = true,
@@ -151,20 +180,6 @@ namespace BlockAttrEditor.UI.Forms
             };
             _list.ItemCheck += List_ItemCheck;
             _listFrame.Controls.Add(_list);
-
-            _addToFilter = new CheckBox
-            {
-                Text = "将当前所选内容添加到筛选器",
-                AutoSize = false,
-                Location = new Point(5, listH - 1),
-                Size = new Size(MenuWidth - 2 * MarginX - 10, Math.Max(addH, 24)),
-                Font = UiTheme.FontBody,
-                ForeColor = UiTheme.TextMain,
-                BackColor = UiTheme.BgBase,
-                Visible = _hasExistingFilter,
-                Checked = false
-            };
-            if (_hasExistingFilter) _listFrame.Controls.Add(_addToFilter);
             PopulateList();
 
             // 底部两个基础按钮，居中；样式统一走 UiTheme
@@ -239,8 +254,6 @@ namespace BlockAttrEditor.UI.Forms
                 _shown.Clear();
                 if (selectMatches) _checked.Clear();
 
-                _list.Items.Add(SelectAllText);
-                _shown.Add(null);   // 首项不对应真实值
                 string keyword = (_search.Text ?? "").Trim();
                 foreach (string value in _values)
                 {
@@ -252,58 +265,58 @@ namespace BlockAttrEditor.UI.Forms
                         if (selectMatches) _checked.Add(value);
                     }
                 }
-                for (int i = 1; i < _shown.Count; i++)
+                for (int i = 0; i < _shown.Count; i++)
                     _list.SetItemChecked(i, _checked.Contains(_shown[i]));
                 RefreshSelectAllState();
             }
             finally { _populating = false; }
         }
 
-        /// <summary>"全选"项点击时切换所有可见项；其它项更新勾选集合。</summary>
+        /// <summary>列表项勾选变化：更新勾选集合，并同步上方“全选”。</summary>
         private void List_ItemCheck(object sender, ItemCheckEventArgs e)
         {
             if (_populating || _syncingItems) return;
-            if (e.Index == 0)
-            {
-                bool selectAll = e.NewValue == CheckState.Checked;
-                _syncingItems = true;
-                try
-                {
-                    for (int i = 1; i < _shown.Count; i++)
-                        _list.SetItemChecked(i, selectAll);
-                }
-                finally { _syncingItems = false; }
-                if (selectAll)
-                {
-                    foreach (string item in _shown) if (item != null) _checked.Add(item);
-                }
-                else
-                {
-                    foreach (string item in _shown) if (item != null) _checked.Remove(item);
-                }
-                return;
-            }
-            string value = e.Index < _shown.Count ? _shown[e.Index] : null;
+            string value = e.Index >= 0 && e.Index < _shown.Count ? _shown[e.Index] : null;
             if (value == null) return;
             if (e.NewValue == CheckState.Checked) _checked.Add(value);
             else _checked.Remove(value);
-            // 勾选变化后用 BeginInvoke 刷新首项状态，避免在 ItemCheck 内递归改选中态
+            // 勾选变化后用 BeginInvoke 刷新“全选”，避免在 ItemCheck 内递归改选中态
             BeginInvoke(new Action(RefreshSelectAllState));
+        }
+
+        /// <summary>“（全选）”切换所有可见值。</summary>
+        private void SelectAll_CheckedChanged(object sender, EventArgs e)
+        {
+            if (_populating || _syncingItems) return;
+            _syncingItems = true;
+            try
+            {
+                for (int i = 0; i < _shown.Count; i++)
+                    _list.SetItemChecked(i, _selectAll.Checked);
+            }
+            finally { _syncingItems = false; }
+            if (_selectAll.Checked)
+            {
+                foreach (string item in _shown) _checked.Add(item);
+            }
+            else
+            {
+                foreach (string item in _shown) _checked.Remove(item);
+            }
         }
 
         private void RefreshSelectAllState()
         {
-            if (_list.Items.Count == 0) return;
-            _populating = true;
+            _syncingItems = true;
             try
             {
                 int checkedCount = 0;
-                for (int i = 1; i < _shown.Count; i++)
+                for (int i = 0; i < _shown.Count; i++)
                     if (_list.GetItemChecked(i)) checkedCount++;
-                int total = Math.Max(0, _shown.Count - 1);
-                _list.SetItemChecked(0, total > 0 && checkedCount == total);
+                int total = _shown.Count;
+                _selectAll.Checked = total > 0 && checkedCount == total;
             }
-            finally { _populating = false; }
+            finally { _syncingItems = false; }
         }
 
         private static Point FitToScreen(Point anchor, Size size)
