@@ -1594,32 +1594,32 @@ namespace BlockAttrEditor.UI.Forms
                             g.DrawPolygon(pen, funnel);
                     }
 
-                    // 右：排序方向（升序向上、降序向下）。箭头 4×6，贴在漏斗
-                    // 右下角外侧；按钮 20×20 内右/下各留 1px，不压边框。
+                    // 右：排序方向（升序向上、降序向下）。箭头放大到 5×8，
+                    // 仍贴在漏斗右下角外侧；20×20 按钮内右/下各留 1px。
                     if (dir != SortDirection.None)
                     {
                         int ax = 17;
-                        int top = 11;
-                        using (var pen = new Pen(Accent, 1.2f))
+                        int top = 10;
+                        using (var pen = new Pen(Accent, 1.3f))
                         {
                             if (dir == SortDirection.Ascending)
                             {
-                                g.DrawLine(pen, ax, top + 5, ax, top + 1);
+                                g.DrawLine(pen, ax, top + 6, ax, top + 2);
                                 g.FillPolygon(pen.Brush, new[]
                                 {
-                                    new Point(ax - 2, top + 2),
-                                    new Point(ax + 2, top + 2),
+                                    new Point(ax - 2, top + 3),
+                                    new Point(ax + 2, top + 3),
                                     new Point(ax, top)
                                 });
                             }
                             else
                             {
-                                g.DrawLine(pen, ax, top, ax, top + 4);
+                                g.DrawLine(pen, ax, top, ax, top + 5);
                                 g.FillPolygon(pen.Brush, new[]
                                 {
-                                    new Point(ax - 2, top + 4),
-                                    new Point(ax + 2, top + 4),
-                                    new Point(ax, top + 6)
+                                    new Point(ax - 2, top + 5),
+                                    new Point(ax + 2, top + 5),
+                                    new Point(ax, top + 8)
                                 });
                             }
                         }
