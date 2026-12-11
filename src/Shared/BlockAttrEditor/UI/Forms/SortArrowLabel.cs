@@ -72,24 +72,6 @@ namespace BlockAttrEditor.UI.Forms
             get { return Math.Max(0, Width - IconAreaWidth - 2); }
         }
 
-        /// <summary>鼠标 x 是否落在按钮左侧的列右缘分隔线区（调列宽）。</summary>
-        public bool IsEdgeHit(int x)
-        {
-            int edge = FilterIconX;
-            return x >= edge - 6 && x < edge;
-        }
-
-        protected override void OnMouseMove(MouseEventArgs e)
-        {
-            base.OnMouseMove(e);
-            Cursor = IsEdgeHit(e.X) ? Cursors.VSplit : Cursors.Default;
-        }
-
-        protected override void OnMouseLeave(EventArgs e)
-        {
-            base.OnMouseLeave(e);
-            Cursor = Cursors.Default;
-        }
 
         protected override void OnPaint(PaintEventArgs e)
         {

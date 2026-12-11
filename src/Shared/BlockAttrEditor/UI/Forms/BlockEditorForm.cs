@@ -1651,14 +1651,20 @@ namespace BlockAttrEditor.UI.Forms
                 label.MouseDoubleClick += (s, e) =>
                 {
                     if (_suppressHeaderClick) return;
-                    var al = s as SortArrowLabel;
-                    if (al == null) return;
-                    if (al.IsEdgeHit(e.X)) VirtualHeaderEdgeDoubleClicked(col);
+                    var lb = s as Control;
+                    if (lb == null || lb.IsDisposed) return;
+                    int hitCol = HeaderDividerAt(PanelPointFrom(lb, e.Location));
+                    if (hitCol >= 0) VirtualHeaderEdgeDoubleClicked(hitCol);
                 };
                 // 分隔线拖动：标签盖住了列宽的大部分，事件转发到面板统一坐标处理
                 label.MouseMove += HeaderLabelMouseMove;
                 label.MouseDown += HeaderLabelMouseDown;
                 label.MouseUp += HeaderLabelMouseUp;
+                label.MouseLeave += (s, e) =>
+                {
+                    var lb = s as Control;
+                    if (lb != null && !lb.IsDisposed) lb.Cursor = Cursors.Default;
+                };
                 _headerDataPanel.Controls.Add(label);
             }
             AddHeaderBorder();
@@ -1799,7 +1805,7 @@ namespace BlockAttrEditor.UI.Forms
                         Size = new Size(BorderLineW, GridHeaderH),
                         BackColor = TableBorder,
                         TabStop = false,
-                        Cursor = Cursors.VSplit
+                        Cursor = Cursors.SizeWE
                     };
                     line.MouseDown += (s, e) => ForwardHeaderMouse((Panel)s, e, 0);
                     line.MouseMove += (s, e) => ForwardHeaderMouse((Panel)s, e, 1);
@@ -3018,7 +3024,13 @@ namespace BlockAttrEditor.UI.Forms
         }
         private void HeaderLabelMouseMove(object sender, MouseEventArgs e)
         {
-            HeaderMouseMove(PanelPointFrom((Control)sender, e.Location));
+            Point p = PanelPointFrom((Control)sender, e.Location);
+            HeaderMouseMove(p);
+            // 标签自身也要显示边界光标；只在实际列分隔线附近显示，
+            // 不再在筛选按钮左侧留 6px 假命中区。
+            var c = sender as Control;
+            if (c != null && !c.IsDisposed)
+                c.Cursor = HeaderDividerAt(p) >= 0 ? Cursors.SizeWE : Cursors.Default;
         }
         private void HeaderLabelMouseUp(object sender, MouseEventArgs e)
         {
@@ -3027,6 +3039,9 @@ namespace BlockAttrEditor.UI.Forms
 
         private Point PanelPointFrom(Control source, Point p)
         {
+            if (source == null || source.IsDisposed ||
+                _headerDataPanel == null || _headerDataPanel.IsDisposed)
+                return new Point(-1, -1);
             return source == _headerDataPanel ? p : _headerDataPanel.PointToClient(source.PointToScreen(p));
         }
 
