@@ -26,6 +26,10 @@ namespace BlockAttrEditor.UI.Forms
 
         private const string SelectAllText = "（全选）";
         private const string BlankText = "（空白）";
+        private const int EM_SETCUEBANNER = 0x1501;
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, string lParam);
 
         private readonly TextBox _search;
         private readonly CheckedListBox _list;
@@ -36,7 +40,6 @@ namespace BlockAttrEditor.UI.Forms
         private bool _populating;
         private bool _syncingItems;
         private bool _closing;
-        private bool _searchPlaceholder = true;   // 搜索框灰色占位文字，不参与过滤
         private DateTime _shownAt;
 
         /// <summary>用户勾选的真实值（空串表示空白项）。</summary>
@@ -92,37 +95,21 @@ namespace BlockAttrEditor.UI.Forms
             };
             Controls.Add(title);
 
-            // 搜索框：Excel 2013+ 的筛选面板都有，输入即时过滤列表
+            // 搜索框：Excel 2013+ 的筛选面板都有，输入即时过滤列表。
+            // 占位文字用 Windows 原生 cue banner（EM_SETCUEBANNER），不要塞进 Text：
+            // 宿主把焦点自动给搜索框时，GotFocus 清空占位会表现为“文字闪一下消失”。
             _search = new TextBox
             {
                 Location = new Point(MarginX, searchY),
                 Size = new Size(MenuWidth - 2 * MarginX, UiTheme.CtrlH),
                 Font = UiTheme.FontBody,
-                ForeColor = UiTheme.TextSub,   // 占位文字用灰色，聚焦后改 TextMain
+                ForeColor = UiTheme.TextMain,
                 BackColor = UiTheme.BgBase,
                 BorderStyle = BorderStyle.FixedSingle,
-                Text = "搜索值"
+                Text = ""
             };
-            _search.TextChanged += (s, e) => { if (!_searchPlaceholder) PopulateList(); };
-            _search.GotFocus += (s, e) =>
-            {
-                if (_searchPlaceholder)
-                {
-                    _search.Text = "";
-                    _search.ForeColor = UiTheme.TextMain;
-                    _searchPlaceholder = false;
-                }
-            };
-            _search.LostFocus += (s, e) =>
-            {
-                if (!_searchPlaceholder && string.IsNullOrEmpty(_search.Text))
-                {
-                    _search.Text = "搜索值";
-                    _search.ForeColor = UiTheme.TextSub;
-                    _searchPlaceholder = true;
-                    PopulateList();
-                }
-            };
+            _search.TextChanged += (s, e) => PopulateList();
+            _search.HandleCreated += (s, e) => SetSearchCueBanner();
             Controls.Add(_search);
 
             // 复选列表：首项"全选"，其余为真实值；紧凑行高
@@ -195,6 +182,14 @@ namespace BlockAttrEditor.UI.Forms
             Finish(DialogResult.OK);
         }
 
+        private void SetSearchCueBanner()
+        {
+            if (_search == null || !_search.IsHandleCreated) return;
+            // wParam=1：控件获得焦点时仍显示提示文字。这样宿主自动把焦点给搜索框时，
+            // 用户看到的是稳定的灰色“搜索值”，而不是文字被清空。
+            SendMessage(_search.Handle, EM_SETCUEBANNER, (IntPtr)1, "搜索值");
+        }
+
         /// <summary>按搜索词重建列表，保留已勾选状态。</summary>
         private void PopulateList()
         {
@@ -204,7 +199,7 @@ namespace BlockAttrEditor.UI.Forms
 
             _list.Items.Add(SelectAllText);
             _shown.Add(null);   // 首项不对应真实值
-            string keyword = _searchPlaceholder ? "" : (_search.Text ?? "");
+            string keyword = (_search.Text ?? "").Trim();
             foreach (string value in _values)
             {
                 string text = value.Length == 0 ? BlankText : value;
