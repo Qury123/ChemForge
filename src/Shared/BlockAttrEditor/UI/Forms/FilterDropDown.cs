@@ -338,27 +338,34 @@ namespace BlockAttrEditor.UI.Forms
         {
             if (_addToFilter == null || _listFrame == null || _list == null) return;
             string keyword = (_search.Text ?? "").Trim();
-            bool showAdd = _hasExistingFilter && keyword.Length > 0 && _shown.Count > 0;
-            _addToFilter.Visible = showAdd;
+            bool noMatch = keyword.Length > 0 && _shown.Count == 0;
+            bool showAdd = keyword.Length > 0 && _shown.Count > 0;
+            bool showSelectAll = !noMatch;
 
+            _selectAll.Visible = showSelectAll;
+            _addToFilter.Visible = showAdd;
+            _noMatch.Visible = noMatch;
+
+            int selectH = showSelectAll ? _selectH : 0;
             int addH = showAdd ? _addH : 0;
-            int listTop = _selectH + addH;
+            int listTop = selectH + addH;
             _list.Top = listTop;
             _list.Height = Math.Max(1, _listH - 2);
-            _listFrame.Height = _selectH + addH + _listH;
+            _listFrame.Height = selectH + addH + _listH;
+            _list.Visible = !noMatch;
 
-            if (_noMatch != null)
+            if (noMatch)
             {
-                bool noMatch = keyword.Length > 0 && _shown.Count == 0;
                 _noMatch.Bounds = new Rectangle(1, listTop,
                     Math.Max(1, _listFrame.Width - 2), Math.Max(1, _listH - 2));
-                _list.Visible = !noMatch;
-                _noMatch.Visible = noMatch;
-                if (noMatch) _noMatch.BringToFront();
+                _noMatch.BringToFront();
             }
 
             if (_ok != null && _cancel != null)
             {
+                _ok.Enabled = !noMatch;
+                _ok.BackColor = noMatch ? UiTheme.AccentDisabled : UiTheme.Accent;
+                _ok.ForeColor = Color.White;
                 int btnY = _listFrame.Bottom + UiTheme.SpaceS;
                 _ok.Top = btnY;
                 _cancel.Top = btnY;
