@@ -56,7 +56,14 @@ namespace BlockAttrEditor.Adapter.AutoCAD
             // 控件需要容纳顶部46+状态26+批量栏272+至少一行表格。
             // 不要再把下限抬到 560/580：768 高屏幕上 CAD 停靠面板实际只有 ~533，
             // 下限高于可视区时 PaletteSet 会把内容顶出窗口，底部按钮被裁。
-            MinimumSize = new System.Drawing.Size(480, 420);
+            MinimumSize = new System.Drawing.Size(420, 420);
+            // 停靠状态下 AutoCAD 仍允许把面板拖到不足 420 宽，MinimumSize 会被忽略；
+            // 这里在状态变化时兜底拉回可用宽度，避免顶部按钮和表格右侧滚动条被裁掉。
+            StateChanged += (s, e) =>
+            {
+                if (Visible && Size.Width < 420)
+                    Size = new System.Drawing.Size(420, Size.Height);
+            };
         }
 
         /// <summary>
