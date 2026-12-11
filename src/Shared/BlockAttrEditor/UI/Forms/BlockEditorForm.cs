@@ -37,6 +37,7 @@ namespace BlockAttrEditor.UI.Forms
         private CheckBox _virtualSelectAll; // 表头全选框
         private Panel _frozenHeaderCell;   // 表头冻结列（勾选框所在）
         private Panel _headerDataPanel;    // 表头数据区：列名容器，左边界=CheckWidth，滚动时由它裁剪
+        private Panel _hdrOuterTop, _hdrOuterBottom, _hdrOuterLeft, _hdrOuterRight, _hdrOuterFreeze;
         private HScrollBar _hScroll;      // 表格水平滚动条
         private VScrollBar _vScroll;      // 表格垂直滚动条
         private ComboBox _columnCombo;
@@ -800,6 +801,7 @@ namespace BlockAttrEditor.UI.Forms
             _headerDataPanel.MouseLeave += HeaderPanelMouseLeave;
             _virtualHeader.Controls.Add(_headerDataPanel);
             _gridHost.Controls.Add(_virtualHeader);   // 后加的 Dock=Top 位于 Fill 之上
+            AddHeaderOuterBorder();
             Controls.Add(_gridHost);
             // Dock 布局：Fill 必须排在最前(索引0)，否则它会覆盖后加的 Top/Bottom 条
             Controls.SetChildIndex(_gridHost, 0);
@@ -1525,6 +1527,7 @@ namespace BlockAttrEditor.UI.Forms
             _virtualHeader.Size = new Size(TableDisplayWidth, GridHeaderH);
             _headerDataPanel.Bounds = new Rectangle(CheckWidth, 0,
                 Math.Max(0, TableDisplayWidth - CheckWidth), GridHeaderH);
+            UpdateHeaderOuterBorder(TableDisplayWidth);
             for (int c = 0; c < _columns.Count; c++)
             {
                 int col = c;
@@ -1572,7 +1575,9 @@ namespace BlockAttrEditor.UI.Forms
 
                     // 左：漏斗（无筛选空心，有筛选实心）。20×20 方按钮内，
                     // 漏斗保持在左上，右下角留给小箭头。
-                    int fx = dir == SortDirection.None ? 4 : 3;
+                    // 漏斗位置固定：排序/非排序都从同一 x 起画，只有右下角
+                    // 是否出现箭头变化，避免图标看起来左右跳动。
+                    int fx = 3;
                     int fy = 2;
                     var funnel = new[]
                     {
@@ -1683,6 +1688,56 @@ namespace BlockAttrEditor.UI.Forms
             });
         }
 
+        /// <summary>
+        /// 表头最外层边框：直接挂在 _virtualHeader 上并置顶。原先把线挂在
+        /// 冻结面板/数据面板内部，列标签和按钮在部分宿主主题下会把 1px 线盖住，
+        /// 表现为表头外沿缺线。外框独立于内部控件，始终盖在最上层。
+        /// </summary>
+        private void AddHeaderOuterBorder()
+        {
+            _hdrOuterTop = NewHeaderBorderLabel("hdrOuterTop");
+            _hdrOuterBottom = NewHeaderBorderLabel("hdrOuterBottom");
+            _hdrOuterLeft = NewHeaderBorderLabel("hdrOuterLeft");
+            _hdrOuterRight = NewHeaderBorderLabel("hdrOuterRight");
+            _hdrOuterFreeze = NewHeaderBorderLabel("hdrOuterFreeze");
+            // 挂到 _gridHost 这一层，而不是 _virtualHeader 内部：它与表头是兄弟控件，
+            // 加在表头之后即位于整个表头上方，不会被列标签/按钮/内部面板盖住。
+            _gridHost.Controls.Add(_hdrOuterTop);
+            _gridHost.Controls.Add(_hdrOuterBottom);
+            _gridHost.Controls.Add(_hdrOuterLeft);
+            _gridHost.Controls.Add(_hdrOuterRight);
+            _gridHost.Controls.Add(_hdrOuterFreeze);
+            UpdateHeaderOuterBorder(TableDisplayWidth);
+        }
+
+        private Panel NewHeaderBorderLabel(string name)
+        {
+            // 用 Panel 而不是禁用 Label：部分宿主主题下禁用 Label 的 1px
+            // BackColor 不绘制，正是“表头外沿线消失”的来源。Panel 只占 1px，
+            // 不会挡列名/按钮的点击。
+            return new Panel
+            {
+                Name = name,
+                BackColor = TableBorder,
+                TabStop = false
+            };
+        }
+
+        private void UpdateHeaderOuterBorder(int width)
+        {
+            if (_hdrOuterTop == null) return;
+            int w = Math.Max(1, width);
+            int left = Gap;
+            int top = PadTop;
+            _hdrOuterTop.SetBounds(left, top, w, BorderLineW);
+            _hdrOuterBottom.SetBounds(left, top + GridHeaderH - BorderLineW, w, BorderLineW);
+            _hdrOuterLeft.SetBounds(left, top, BorderLineW, GridHeaderH);
+            _hdrOuterRight.SetBounds(left + w - BorderLineW, top, BorderLineW, GridHeaderH);
+            _hdrOuterFreeze.SetBounds(left + CheckWidth - BorderLineW, top, BorderLineW, GridHeaderH);
+            foreach (var line in new[] { _hdrOuterTop, _hdrOuterBottom, _hdrOuterLeft, _hdrOuterRight, _hdrOuterFreeze })
+                line.BringToFront();
+        }
+
         /// <summary>数据区表头的上/右/下边框（左边框与冻结线由冻结面板负责）。</summary>
         private void AddHeaderBorder()
         {
@@ -1713,6 +1768,7 @@ namespace BlockAttrEditor.UI.Forms
             int sx = _virtualGrid.ScrollX;
             _virtualHeader.Size = new Size(w, GridHeaderH);
             _headerDataPanel.Bounds = new Rectangle(CheckWidth, 0, dataW, GridHeaderH);
+            UpdateHeaderOuterBorder(w);
             foreach (Control ctl in _headerDataPanel.Controls)
             {
                 if (ctl.Name == "hdrBorder")
