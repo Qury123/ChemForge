@@ -42,10 +42,23 @@ namespace BlockAttrEditor.UI.Forms
         private bool _closing;
         private DateTime _shownAt;
 
-        /// <summary>用户勾选的真实值（空串表示空白项）。</summary>
+        /// <summary>用户勾选的真实值（空串表示空白项）。搜索词本身也是筛选条件：
+        /// 搜索时只返回“勾选且匹配关键字”的值，和 Excel/WPS 一致。</summary>
         public IList<string> SelectedValues
         {
-            get { return new List<string>(_checked); }
+            get
+            {
+                string keyword = (_search.Text ?? "").Trim();
+                if (keyword.Length == 0) return new List<string>(_checked);
+                var result = new List<string>();
+                foreach (string value in _checked)
+                {
+                    string text = value.Length == 0 ? BlankText : value;
+                    if (text.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0)
+                        result.Add(value);
+                }
+                return result;
+            }
         }
 
         /// <summary>
@@ -108,7 +121,7 @@ namespace BlockAttrEditor.UI.Forms
                 BorderStyle = BorderStyle.FixedSingle,
                 Text = ""
             };
-            _search.TextChanged += (s, e) => PopulateList(true);
+            _search.TextChanged += (s, e) => PopulateList();
             _search.HandleCreated += (s, e) => SetSearchCueBanner();
             Controls.Add(_search);
 
@@ -190,8 +203,8 @@ namespace BlockAttrEditor.UI.Forms
             SendMessage(_search.Handle, EM_SETCUEBANNER, (IntPtr)1, "搜索值");
         }
 
-        /// <summary>按搜索词重建列表。selectMatched=true 时默认全选当前匹配项（搜索即全选）。</summary>
-        private void PopulateList(bool selectMatched = false)
+        /// <summary>按搜索词重建列表，保留已勾选状态（Excel/WPS 行为）。</summary>
+        private void PopulateList()
         {
             _populating = true;
             _list.Items.Clear();
@@ -208,13 +221,6 @@ namespace BlockAttrEditor.UI.Forms
                     _list.Items.Add(text);
                     _shown.Add(value);
                 }
-            }
-            if (selectMatched)
-            {
-                // 搜索框一改，匹配到的值默认全选；点“确定”后表格只显示这些值。
-                // 用户仍可手动取消其中某一项，再点确定。
-                _checked.Clear();
-                for (int i = 1; i < _shown.Count; i++) _checked.Add(_shown[i]);
             }
             for (int i = 1; i < _shown.Count; i++)
                 _list.SetItemChecked(i, _checked.Contains(_shown[i]));
