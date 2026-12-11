@@ -32,6 +32,7 @@ namespace BlockAttrEditor.UI.Forms
         private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, string lParam);
 
         private readonly TextBox _search;
+        private readonly Panel _listFrame;
         private readonly CheckedListBox _list;
         private readonly CheckBox _addToFilter;
         private readonly bool _hasExistingFilter;
@@ -99,8 +100,10 @@ namespace BlockAttrEditor.UI.Forms
             int searchY = TopPad;
             int listY = searchY + UiTheme.CtrlH + UiTheme.SpaceXS;
             int addH = checkedValues != null ? UiTheme.LabelH + 4 : 0;
-            int addY = listY + listH + UiTheme.SpaceXS;
-            int btnY = addY + addH + UiTheme.SpaceS;
+            // 列表和“添加到筛选器”共用同一个外框：复选框在框内底部，
+            // 与 Excel/WPS 一致，不再浮在列表边框外面。
+            int frameH = listH + addH;
+            int btnY = listY + frameH + UiTheme.SpaceS;
             int clientH = btnY + UiTheme.BtnH + UiTheme.SpaceS + 1;
             ClientSize = new Size(MenuWidth, clientH);
             _hasExistingFilter = checkedValues != null;
@@ -122,12 +125,23 @@ namespace BlockAttrEditor.UI.Forms
             _search.HandleCreated += (s, e) => SetSearchCueBanner();
             Controls.Add(_search);
 
+            // 列表外框：列表本身去边框，由外层 Panel 统一画一个边框；
+            // “添加到筛选器”放在这个框内的底部，视觉上属于列表的一部分。
+            _listFrame = new Panel
+            {
+                Location = new Point(MarginX, listY),
+                Size = new Size(MenuWidth - 2 * MarginX, frameH),
+                BackColor = UiTheme.BgBase,
+                BorderStyle = BorderStyle.FixedSingle
+            };
+            Controls.Add(_listFrame);
+
             // 复选列表：首项"全选"，其余为真实值；紧凑行高
             _list = new CheckedListBox
             {
-                Location = new Point(MarginX, listY),
-                Size = new Size(MenuWidth - 2 * MarginX, listH),
-                BorderStyle = BorderStyle.FixedSingle,
+                Location = new Point(1, 1),
+                Size = new Size(MenuWidth - 2 * MarginX - 2, listH - 2),
+                BorderStyle = BorderStyle.None,
                 CheckOnClick = true,
                 Font = UiTheme.FontBody,
                 BackColor = UiTheme.BgBase,
@@ -136,21 +150,21 @@ namespace BlockAttrEditor.UI.Forms
                 ItemHeight = ListRowH
             };
             _list.ItemCheck += List_ItemCheck;
-            Controls.Add(_list);
+            _listFrame.Controls.Add(_list);
 
             _addToFilter = new CheckBox
             {
                 Text = "将当前所选内容添加到筛选器",
                 AutoSize = false,
-                Location = new Point(MarginX, addY),
-                Size = new Size(MenuWidth - 2 * MarginX, addH),
+                Location = new Point(5, listH - 1),
+                Size = new Size(MenuWidth - 2 * MarginX - 10, Math.Max(addH, 24)),
                 Font = UiTheme.FontBody,
                 ForeColor = UiTheme.TextMain,
                 BackColor = UiTheme.BgBase,
                 Visible = _hasExistingFilter,
                 Checked = false
             };
-            Controls.Add(_addToFilter);
+            if (_hasExistingFilter) _listFrame.Controls.Add(_addToFilter);
             PopulateList();
 
             // 底部两个基础按钮，居中；样式统一走 UiTheme
