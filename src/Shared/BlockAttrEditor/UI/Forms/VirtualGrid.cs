@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
 namespace BlockAttrEditor.UI.Forms
@@ -290,8 +291,20 @@ protected override void OnPaint(PaintEventArgs e)
                             fc = row.ColorIndices != null && c < row.ColorIndices.Length
                                 ? ColorForIndex(row.ColorIndices[c]) : TextColor;
                         }
-                        using (Brush cb = new SolidBrush(fc))
-                            g.DrawString(text, font, cb, x, y + 4);
+                        // Excel 行为：单元格内文字只在本格边界内显示，不压到右侧相邻列。
+                        // 编辑时由 TextBox 临时越界显示完整内容，提交后回到这里的裁剪。
+                        GraphicsState textState = g.Save();
+                        try
+                        {
+                            g.SetClip(new Rectangle(x - 3, y, ColWidths[c], RowHeight),
+                                CombineMode.Intersect);
+                            using (Brush cb = new SolidBrush(fc))
+                                g.DrawString(text, font, cb, x, y + 4);
+                        }
+                        finally
+                        {
+                            g.Restore(textState);
+                        }
 
                         // 焦点框不能在这里画：随后横竖表格线会覆盖它（1px 框被 1px 线完全盖住，
                         // 表现就是"单击后没有任何高亮"）。记录位置，所有线画完后最后绘制。

@@ -2288,7 +2288,11 @@ namespace BlockAttrEditor.UI.Forms
             };
             _cellEditor.KeyDown += CellEditor_KeyDown;
             _cellEditor.Leave += CellEditor_Leave;
+            _cellEditor.TextChanged += (s, e) => ResizeCellEditorToText();
             _gridHost.Controls.Add(_cellEditor);
+            // 双击进入编辑时允许临时越过本格边界，先把完整文本显示出来；
+            // 退出编辑后由 VirtualGrid 按单元格裁剪。
+            ResizeCellEditorToText();
             // AutoCAD 宿主下，新控件加入后当轮 Focus() 会被面板布局抢走。
             // 延迟到消息循环下一轮再取焦点，确保编辑框真正获得键盘输入；
             // 同时显示 I-beam 光标，用户一看就知道已进入可输入状态。
@@ -2356,6 +2360,23 @@ namespace BlockAttrEditor.UI.Forms
             _editRow = -1;
             _editCol = -1;
             _editOriginal = null;
+        }
+
+        /// <summary>
+        /// 编辑框按当前文本测量宽度：双击进入时完整显示长值，可临时占用右侧相邻格；
+        /// 提交后编辑框移除，VirtualGrid 的逐格裁剪保证不再溢出。
+        /// </summary>
+        private void ResizeCellEditorToText()
+        {
+            if (_cellEditor == null || _cellEditor.IsDisposed) return;
+            Rectangle cell;
+            if (!_virtualGrid.GetActiveCellRect(out cell)) return;
+            int textWidth = TextRenderer.MeasureText(
+                _cellEditor.Text ?? string.Empty, FontBody, Size.Empty,
+                TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width + 14;
+            int wanted = Math.Max(cell.Width - 5, textWidth);
+            int maxWidth = Math.Max(40, _gridHost.ClientSize.Width - _cellEditor.Left - 2);
+            _cellEditor.Width = Math.Min(Math.Max(wanted, 40), maxWidth);
         }
 
         private void CommitCellEdit()
