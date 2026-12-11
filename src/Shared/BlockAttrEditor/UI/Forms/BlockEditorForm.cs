@@ -304,7 +304,7 @@ namespace BlockAttrEditor.UI.Forms
             _statusLabel.ForeColor = UiTheme.TextSub;
             _statusLabel.Text = "已重新载入 " + _groups.Count + " 组数据，共 "
                                 + (_virtualGrid.Rows == null ? 0 : _virtualGrid.Rows.Count)
-                                + " 行。双击列名排序，点表头倒三角筛选。";
+                                + " 行。点表头倒三角筛选，浮层内可升序/降序排序。";
             D("Reload 完成：分组=" + _groups.Count + " 行="
               + (_virtualGrid.Rows == null ? 0 : _virtualGrid.Rows.Count));
             Invalidate();
@@ -422,7 +422,7 @@ namespace BlockAttrEditor.UI.Forms
                 // 首次打开也提示排序/筛选入口：提示原来只在 Reload 时出现，
                 // 用户第一次打开面板看不到，排序仍然不可发现。
                 _statusLabel.ForeColor = UiTheme.TextSub;
-                _statusLabel.Text = "双击列名排序，点表头倒三角筛选。";
+                _statusLabel.Text = "点表头倒三角筛选，浮层内可升序/降序排序。";
             }
             catch (System.Exception ex)
             {
@@ -1262,6 +1262,12 @@ namespace BlockAttrEditor.UI.Forms
                 Invalidate(true);
                 Update();
                 if (_valueBox != null && !_valueBox.IsDisposed) _valueBox.Refresh();
+                // 排序按钮是独立动作：只排序，不提交筛选勾选，也不清空勾选。
+                if (menu.SortRequested)
+                {
+                    SortByColumn(col, menu.SortAscending);
+                    return;
+                }
                 if (result != DialogResult.OK) return;
                 IList<string> selected = menu.SelectedValues;
                 HashSet<string> existing;
@@ -1570,7 +1576,8 @@ namespace BlockAttrEditor.UI.Forms
                     OpenFilter(col, label);
                 };
                 label.Controls.Add(filterButton);
-                // Excel 式三区分派：倒三角单击筛选；分隔线双击调列宽；其余双击排序。
+                // Excel 式两区分派：倒三角单击筛选；分隔线双击调列宽。
+                // 排序已移到筛选浮层顶部的“升序/降序”按钮，表头双击不再排序。
                 // 用 MouseDown 而不是 Click/MouseUp：CAD 宿主下 Label 的单击序列会被
                 // 表头拖动/双击/捕获打断，MouseDown 是唯一稳定到达的事件。
                 label.MouseDown += (s, e) =>
@@ -1593,7 +1600,6 @@ namespace BlockAttrEditor.UI.Forms
                     if (al == null) return;
                     if (al.IsFilterButtonHit(e.X)) return;   // 倒三角上双击不触发排序
                     if (al.IsEdgeHit(e.X)) VirtualHeaderEdgeDoubleClicked(col);
-                    else VirtualHeaderDoubleClicked(col);
                 };
                 // 分隔线拖动：标签盖住了列宽的大部分，事件转发到面板统一坐标处理
                 label.MouseMove += HeaderLabelMouseMove;
@@ -2704,20 +2710,27 @@ namespace BlockAttrEditor.UI.Forms
             _virtualGrid.Invalidate();
         }
 
+        /// <summary>
+        /// 表头双击入口（保留给 UI 自动化/兼容旧习惯，界面不再宣传）。
+        /// 同列切换方向，换列默认升序。
+        /// </summary>
         private void VirtualHeaderDoubleClicked(int colIndex)
         {
-            if (_virtualGrid.Rows == null || colIndex < 0 || colIndex >= _columns.Count) return;
-            // 同列切换方向，换列默认升序
-            if (_sortColumn == colIndex)
-                _sortAscending = !_sortAscending;
-            else
-            {
-                _sortColumn = colIndex;
-                _sortAscending = true;
-            }
+            if (_allRows == null || colIndex < 0 || colIndex >= _columns.Count) return;
+            bool ascending = _sortColumn == colIndex ? !_sortAscending : true;
+            SortByColumn(colIndex, ascending);
+        }
 
-            // 排序作用于全量行，再按筛选条件重算可见行：
-            // 若直接排可见行，取消筛选后顺序会错乱，隐藏行也不参与排序。
+        /// <summary>
+        /// 按指定列和方向排序。排序作用于全量行，再按筛选条件重算可见行；
+        /// 排序不改变筛选条件、不改变勾选，并回到第一行。
+        /// </summary>
+        private void SortByColumn(int colIndex, bool ascending)
+        {
+            if (_allRows == null || colIndex < 0 || colIndex >= _columns.Count) return;
+            _sortColumn = colIndex;
+            _sortAscending = ascending;
+
             var decorated = new List<SortItem>();
             for (int i = 0; i < _allRows.Count; i++)
             {
@@ -2731,17 +2744,37 @@ namespace BlockAttrEditor.UI.Forms
                 if (ea && eb) return a.Index.CompareTo(b.Index);
                 if (ea) return 1;
                 if (eb) return -1;
-                int cmp;
-                cmp = string.Compare(a.Value, b.Value, StringComparison.CurrentCultureIgnoreCase);
+                int cmp = string.Compare(a.Value, b.Value, StringComparison.CurrentCultureIgnoreCase);
                 if (cmp == 0) return a.Index.CompareTo(b.Index);
-                return _sortAscending ? cmp : -cmp;
+                return ascending ? cmp : -cmp;
             });
             var sorted = new List<VirtualRow>();
             foreach (var it in decorated) sorted.Add(it.VR);
             _allRows = sorted;
             ApplyVisibleRows(true);
-            D("UI 虚拟排序 列=[" + _columns[colIndex] + "] "
-              + (_sortAscending ? "升" : "降") + "序");
+
+            // 排序后回到第一行，避免用户停在中间误以为没排。
+            _virtualGrid.ScrollY = 0;
+            if (_vScroll != null) _vScroll.Value = 0;
+
+            // 表头箭头同步：当前列显示升/降，其他列清除。
+            foreach (Control c in _headerDataPanel.Controls)
+            {
+                var al = c as SortArrowLabel;
+                if (al == null || !(al.Tag is int)) continue;
+                int ci = (int)al.Tag;
+                al.Direction = ci == colIndex
+                    ? (ascending ? SortDirection.Ascending : SortDirection.Descending)
+                    : SortDirection.None;
+            }
+
+            _statusPriority = 1;
+            _statusLabel.ForeColor = UiTheme.TextSub;
+            _statusLabel.Text = "已按「" + _columns[colIndex] + "」"
+                + (ascending ? "升序" : "降序") + "排序。";
+            if (_statusTimer != null) { _statusTimer.Stop(); _statusTimer.Start(); }
+
+            D("UI 排序 列=[" + _columns[colIndex] + "] " + (ascending ? "升" : "降") + "序");
         }
 
         // ===== 列宽拖动（Excel 语义：悬停分隔线变双向箭头，按住拖，双击自适应）=====

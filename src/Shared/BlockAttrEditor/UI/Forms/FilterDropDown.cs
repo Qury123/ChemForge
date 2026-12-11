@@ -8,7 +8,8 @@ namespace BlockAttrEditor.UI.Forms
 {
     /// <summary>
     /// 列筛选下拉菜单，仿 Excel 的"按值筛选"面板：
-    /// 顶部搜索框（实时过滤）→ 复选列表（首项"全选"）→ 底部确定/取消。
+    /// 顶部升序/降序按钮 → 搜索框（实时过滤）→ 复选列表（首项"全选"）→ 底部确定/取消。
+    /// 排序按钮只排序、不提交筛选勾选。
     /// 不承载业务规则，只返回用户勾选的值集合。
     ///
     /// 用 CheckedListBox/TextBox 基础控件而非 ContextMenuStrip/ToolStrip（宿主下有渲染风险）；
@@ -51,6 +52,13 @@ namespace BlockAttrEditor.UI.Forms
         {
             get { return _hasExistingFilter && _addToFilter.Checked; }
         }
+
+        /// <summary>用户点击了浮层顶部的“升序/降序”按钮。为 true 时调用方只排序，
+        /// 不提交筛选勾选（避免排序顺带清空勾选或改变筛选条件）。</summary>
+        public bool SortRequested { get; private set; }
+
+        /// <summary>SortRequested=true 时有效：true=升序，false=降序。</summary>
+        public bool SortAscending { get; private set; }
 
         /// <summary>用户勾选的真实值（空串表示空白项）。搜索词本身也是筛选条件：
         /// 搜索时只返回“勾选且匹配关键字”的值，和 Excel/WPS 一致。</summary>
@@ -96,9 +104,11 @@ namespace BlockAttrEditor.UI.Forms
                 foreach (string value in _values) _checked.Add(value);
 
             int listH = FixedVisibleRows * ListRowH + 2;
-            // 顶部不再放“列名 + 命中数”：列名由表头提供，命中数由主界面状态栏提供。
-            // 去掉两行标题后，浮层更窄、列表可视行数不变，也少一块视觉噪声。
-            int searchY = TopPad;
+            // 顶部排序按钮：升序/降序各占一半宽度，搜索框和列表整体下移。
+            // 排序按钮只排序，不提交筛选勾选；由 OpenFilter 读取 SortRequested 处理。
+            int sortY = TopPad;
+            int sortH = UiTheme.BtnH;
+            int searchY = sortY + sortH + UiTheme.SpaceXS;
             int listY = searchY + UiTheme.CtrlH + UiTheme.SpaceXS;
             int selectH = UiTheme.LabelH + 4;
             int addH = checkedValues != null ? UiTheme.LabelH + 4 : 0;
@@ -182,6 +192,22 @@ namespace BlockAttrEditor.UI.Forms
             _listFrame.Controls.Add(_list);
             PopulateList();
 
+            // 顶部排序按钮：仿 Excel/WPS，把排序从“双击表头”搬到可见入口。
+            // 没有数据时禁用，避免点了没反应；按钮只排序，不提交筛选。
+            int sortW = (MenuWidth - 2 * MarginX - UiTheme.SpaceS) / 2;
+            var asc = UiTheme.CreateButton("↑ 升序", false);
+            asc.Location = new Point(MarginX, sortY);
+            asc.Size = new Size(sortW, sortH);
+            asc.Enabled = _values.Count > 0;
+            asc.Click += (s, e) => RequestSort(true);
+            Controls.Add(asc);
+            var desc = UiTheme.CreateButton("↓ 降序", false);
+            desc.Location = new Point(MarginX + sortW + UiTheme.SpaceS, sortY);
+            desc.Size = new Size(sortW, sortH);
+            desc.Enabled = _values.Count > 0;
+            desc.Click += (s, e) => RequestSort(false);
+            Controls.Add(desc);
+
             // 底部两个基础按钮，居中；样式统一走 UiTheme
             int totalBtnW = UiTheme.BtnW * 2 + UiTheme.BtnGap;
             int btnX = (MenuWidth - totalBtnW) / 2;
@@ -198,6 +224,14 @@ namespace BlockAttrEditor.UI.Forms
 
             _filter = new OutsideClickFilter(this);
             Location = FitToScreen(anchor, Size);
+        }
+
+        /// <summary>点“升序/降序”：只记录排序意图并关闭；筛选勾选不提交。</summary>
+        private void RequestSort(bool ascending)
+        {
+            SortRequested = true;
+            SortAscending = ascending;
+            Finish(DialogResult.OK);
         }
 
         /// <summary>
