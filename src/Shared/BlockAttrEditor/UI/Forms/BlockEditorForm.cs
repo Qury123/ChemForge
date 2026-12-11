@@ -1510,20 +1510,62 @@ namespace BlockAttrEditor.UI.Forms
                     SortColor = Accent,
                     FilterActive = _filters.ContainsKey(c)
                 };
-                // Excel 式三区分派：倒三角单击筛选；分隔线双击调列宽；其余双击排序。
-                // 用 MouseUp 而不是 MouseClick：CAD 宿主下 Label 的 Click 在
-                // “按下-抬起”被表头拖动/双击序列打断时可能不派发，MouseUp 更可靠。
-                label.MouseUp += (s, e) =>
+                // 筛选三角用真实 Button 子控件承接点击。CAD Palette 对 Label 的
+                // Click/MouseUp 事件派发不稳定（MouseMove 能到、按下/抬起会被吞），
+                // 独立按钮是宿主下唯一可靠的点击入口；外观仍由 Paint 画三角。
+                var filterButton = new Button
                 {
-                    if (_suppressHeaderClick) return;
+                    FlatStyle = FlatStyle.Flat,
+                    BackColor = BgHead,
+                    ForeColor = TextSub,
+                    TabStop = false,
+                    Cursor = Cursors.Hand,
+                    Text = string.Empty,
+                    Size = new Size(16, Math.Max(12, GridHeaderH - 8)),
+                    Location = new Point(Math.Max(0, label.Width - 18), 2),
+                    Anchor = AnchorStyles.Top | AnchorStyles.Right
+                };
+                filterButton.FlatAppearance.BorderSize = 0;
+                filterButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(232, 237, 244);
+                filterButton.FlatAppearance.MouseDownBackColor = Color.FromArgb(220, 228, 238);
+                filterButton.Paint += (s, e) =>
+                {
+                    var g = e.Graphics;
+                    g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                    int cx = filterButton.Width / 2;
+                    int cy = filterButton.Height / 2;
+                    using (var brush = new SolidBrush(
+                        label.FilterActive ? Accent : TextSub))
+                    {
+                        g.FillPolygon(brush, new[]
+                        {
+                            new Point(cx - 4, cy - 2),
+                            new Point(cx + 4, cy - 2),
+                            new Point(cx, cy + 3)
+                        });
+                    }
+                };
+                filterButton.Click += (s, e) =>
+                {
+                    D("UI 筛选 按钮命中 列=[" + _columns[col] + "]");
+                    OpenFilter(col, label);
+                };
+                label.Controls.Add(filterButton);
+                // Excel 式三区分派：倒三角单击筛选；分隔线双击调列宽；其余双击排序。
+                // 用 MouseDown 而不是 Click/MouseUp：CAD 宿主下 Label 的单击序列会被
+                // 表头拖动/双击/捕获打断，MouseDown 是唯一稳定到达的事件。
+                label.MouseDown += (s, e) =>
+                {
                     if (e.Button != MouseButtons.Left) return;
                     var al = s as SortArrowLabel;
                     if (al != null && al.IsFilterButtonHit(e.X))
                     {
-                        D("UI 筛选 命中 x=" + e.X + " 宽=" + al.Width
+                        D("UI 筛选 按下命中 x=" + e.X + " 宽=" + al.Width
                           + " 命中宽=" + al.FilterHitWidth);
-                        OpenFilter(c, al);
+                        BeginInvoke(new Action(() => OpenFilter(c, al)));
+                        return;
                     }
+                    HeaderMouseDown(PanelPointFrom((Control)s, e.Location));
                 };
                 label.MouseDoubleClick += (s, e) =>
                 {
