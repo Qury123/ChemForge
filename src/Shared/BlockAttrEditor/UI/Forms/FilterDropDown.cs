@@ -16,7 +16,7 @@ namespace BlockAttrEditor.UI.Forms
     /// </summary>
     public class FilterDropDown : Form
     {
-        private const int MenuWidth = 340;
+        private const int MenuWidth = 280;
         private const int ListRowH = 16;
         // 列表高度固定：面板恒为同一尺寸的长方形，不随列内不同值数量变化。
         // 值少于此行数时留白，多于时滚动。
@@ -108,7 +108,7 @@ namespace BlockAttrEditor.UI.Forms
                 BorderStyle = BorderStyle.FixedSingle,
                 Text = ""
             };
-            _search.TextChanged += (s, e) => PopulateList();
+            _search.TextChanged += (s, e) => PopulateList(true);
             _search.HandleCreated += (s, e) => SetSearchCueBanner();
             Controls.Add(_search);
 
@@ -190,8 +190,8 @@ namespace BlockAttrEditor.UI.Forms
             SendMessage(_search.Handle, EM_SETCUEBANNER, (IntPtr)1, "搜索值");
         }
 
-        /// <summary>按搜索词重建列表，保留已勾选状态。</summary>
-        private void PopulateList()
+        /// <summary>按搜索词重建列表。selectMatched=true 时默认全选当前匹配项（搜索即全选）。</summary>
+        private void PopulateList(bool selectMatched = false)
         {
             _populating = true;
             _list.Items.Clear();
@@ -208,6 +208,13 @@ namespace BlockAttrEditor.UI.Forms
                     _list.Items.Add(text);
                     _shown.Add(value);
                 }
+            }
+            if (selectMatched)
+            {
+                // 搜索框一改，匹配到的值默认全选；点“确定”后表格只显示这些值。
+                // 用户仍可手动取消其中某一项，再点确定。
+                _checked.Clear();
+                for (int i = 1; i < _shown.Count; i++) _checked.Add(_shown[i]);
             }
             for (int i = 1; i < _shown.Count; i++)
                 _list.SetItemChecked(i, _checked.Contains(_shown[i]));
