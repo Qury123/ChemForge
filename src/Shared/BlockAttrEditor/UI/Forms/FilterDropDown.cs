@@ -117,8 +117,10 @@ namespace BlockAttrEditor.UI.Forms
             int sortH = UiTheme.BtnH;
             int searchY = sortY + sortH + UiTheme.SpaceXS;
             int listY = searchY + UiTheme.CtrlH + UiTheme.SpaceXS;
-            _selectH = UiTheme.LabelH + 4;
-            _addH = UiTheme.LabelH + 4;
+            // 与列表项同高：列表 ItemHeight=ListRowH，两个复选框行也必须是 ListRowH，
+            // 否则“（全选）/添加到筛选器”和下面每一行会出现 26px 对 16px 的错位。
+            _selectH = ListRowH;
+            _addH = ListRowH;
             // 列表、“全选”和“添加到筛选器”共用同一个外框；后两者在框内顶部，
             // 顺序与 Excel/WPS 一致：“（全选）”在上，“将当前所选内容添加到筛选器”紧随其下。
             // “添加到筛选器”是否显示由搜索词和命中数动态决定，见 UpdateAddToFilterVisibility。
@@ -160,8 +162,8 @@ namespace BlockAttrEditor.UI.Forms
             {
                 Text = SelectAllText,
                 AutoSize = false,
-                Location = new Point(1, 2),
-                Size = new Size(MenuWidth - 2 * MarginX - 2, _selectH - 2),
+                Location = new Point(1, 0),
+                Size = new Size(MenuWidth - 2 * MarginX - 2, _selectH),
                 Font = UiTheme.FontBody,
                 ForeColor = UiTheme.TextMain,
                 BackColor = UiTheme.BgBase
@@ -174,7 +176,7 @@ namespace BlockAttrEditor.UI.Forms
                 Text = "将当前所选内容添加到筛选器",
                 AutoSize = false,
                 Location = new Point(1, _selectH),
-                Size = new Size(MenuWidth - 2 * MarginX - 2, Math.Max(_addH, 24)),
+                Size = new Size(MenuWidth - 2 * MarginX - 2, _addH),
                 Font = UiTheme.FontBody,
                 ForeColor = UiTheme.TextMain,
                 BackColor = UiTheme.BgBase,
