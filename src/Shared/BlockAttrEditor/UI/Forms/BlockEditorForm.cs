@@ -38,6 +38,7 @@ namespace BlockAttrEditor.UI.Forms
         private Panel _frozenHeaderCell;   // 表头冻结列（勾选框所在）
         private Panel _headerDataPanel;    // 表头数据区：列名容器，左边界=CheckWidth，滚动时由它裁剪
         private Panel _hdrOuterTop, _hdrOuterBottom, _hdrOuterLeft, _hdrOuterRight, _hdrOuterFreeze;
+        private readonly List<Panel> _hdrColumnLines = new List<Panel>(); // 表头内部列分隔线（最上层，1px）
         private HScrollBar _hScroll;      // 表格水平滚动条
         private VScrollBar _vScroll;      // 表格垂直滚动条
         private ComboBox _columnCombo;
@@ -1511,6 +1512,7 @@ namespace BlockAttrEditor.UI.Forms
                 if (col < 0 || col >= _columns.Count) continue;
                 label.Location = new Point(ColumnX(col) + 2 - sx - CheckWidth, GridHeaderLabelY);
             }
+            RefreshHeaderColumnLines();
         }
 
         /// <summary>
@@ -1736,6 +1738,59 @@ namespace BlockAttrEditor.UI.Forms
             _hdrOuterFreeze.SetBounds(left + CheckWidth - BorderLineW, top, BorderLineW, GridHeaderH);
             foreach (var line in new[] { _hdrOuterTop, _hdrOuterBottom, _hdrOuterLeft, _hdrOuterRight, _hdrOuterFreeze })
                 line.BringToFront();
+            RefreshHeaderColumnLines();
+        }
+
+        /// <summary>
+        /// 表头内部列分隔线：每个属性列左边界一条 1px，和下方数据区列线对齐。
+        /// 同样挂到 _gridHost 并置顶，避免被表头列标签盖住；1px 面板把鼠标
+        /// 事件转回 _headerDataPanel，列宽拖动/双击自适应仍然有效。
+        /// </summary>
+        private void RefreshHeaderColumnLines()
+        {
+            if (_gridHost == null) return;
+            foreach (var line in _hdrColumnLines)
+            {
+                if (line.Parent != null) line.Parent.Controls.Remove(line);
+                line.Dispose();
+            }
+            _hdrColumnLines.Clear();
+            if (_columns == null || _columns.Count == 0 || _headerDataPanel == null) return;
+
+            int sx = _virtualGrid.ScrollX;
+            int leftLimit = CheckWidth;
+            int rightLimit = TableDisplayWidth - 1;
+            for (int c = 0; c < _columns.Count; c++)
+            {
+                int x = ColumnX(c) - sx - CheckWidth;
+                if (x <= leftLimit || x >= rightLimit) continue;
+                var line = new Panel
+                {
+                    Location = new Point(x, 0),
+                    Size = new Size(BorderLineW, GridHeaderH),
+                    BackColor = TableBorder,
+                    TabStop = false,
+                    Cursor = Cursors.VSplit
+                };
+                line.MouseDown += (s, e) => ForwardHeaderMouse(line, e, 0);
+                line.MouseMove += (s, e) => ForwardHeaderMouse(line, e, 1);
+                line.MouseUp += (s, e) => ForwardHeaderMouse(line, e, 2);
+                line.MouseDoubleClick += (s, e) => ForwardHeaderMouse(line, e, 3);
+                _headerDataPanel.Controls.Add(line);
+                line.BringToFront();
+                _hdrColumnLines.Add(line);
+            }
+        }
+
+        private void ForwardHeaderMouse(Panel line, MouseEventArgs e, int kind)
+        {
+            if (line == null || _headerDataPanel == null) return;
+            Point p = _headerDataPanel.PointToClient(line.PointToScreen(e.Location));
+            var args = new MouseEventArgs(e.Button, e.Clicks, p.X, p.Y, e.Delta);
+            if (kind == 0) HeaderPanelMouseDown(_headerDataPanel, args);
+            else if (kind == 1) HeaderPanelMouseMove(_headerDataPanel, args);
+            else if (kind == 2) HeaderPanelMouseUp(_headerDataPanel, args);
+            else HeaderPanelMouseDoubleClick(_headerDataPanel, args);
         }
 
         /// <summary>数据区表头的上/右/下边框（左边框与冻结线由冻结面板负责）。</summary>
@@ -2900,6 +2955,11 @@ namespace BlockAttrEditor.UI.Forms
             if (e.Button == MouseButtons.Left) HeaderMouseDown(e.Location);
         }
         private void HeaderPanelMouseUp(object sender, MouseEventArgs e) { HeaderMouseUp(e.Location); }
+        private void HeaderPanelMouseDoubleClick(object sender, MouseEventArgs e)
+        {
+            int col = HeaderDividerAt(e.Location);
+            if (col >= 0) VirtualHeaderEdgeDoubleClicked(col);
+        }
         private void HeaderPanelMouseLeave(object sender, EventArgs e)
         {
             if (_resizeCol < 0) Cursor = Cursors.Default;
