@@ -1235,6 +1235,8 @@ namespace BlockAttrEditor.UI.Forms
 
             Point anchor = label.PointToScreen(new Point(label.FilterIconX + 4,
                                                           label.Height / 2));
+            D("UI 筛选 打开 列=[" + _columns[col] + "] 值=" + values.Count
+              + " 锚点=" + anchor.X + "," + anchor.Y);
             // 命中行数：按当前筛选条件统计（与 ApplyVisibleRows 同一套判断），供面板标题显示
             int matched = 0;
             foreach (var vr in _allRows)
@@ -1251,7 +1253,11 @@ namespace BlockAttrEditor.UI.Forms
             using (var menu = new FilterDropDown(values, checkedValues, anchor,
                                                  _columns[col], matched))
             {
-                if (menu.ShowDialog(this) != DialogResult.OK) return;
+                menu.TopMost = true;
+                var owner = FindForm();
+                DialogResult result = owner != null ? menu.ShowDialog(owner) : menu.ShowDialog(this);
+                D("UI 筛选 关闭 结果=" + result + " 勾选=" + menu.SelectedValues.Count);
+                if (result != DialogResult.OK) return;
                 IList<string> selected = menu.SelectedValues;
                 if (selected.Count == values.Count)
                     _filters.Remove(col);   // 全选=不筛选，与 Excel 一致

@@ -37,6 +37,7 @@ namespace BlockAttrEditor.UI.Forms
         private bool _syncingItems;
         private bool _closing;
         private bool _searchPlaceholder = true;   // 搜索框灰色占位文字，不参与过滤
+        private DateTime _shownAt;
 
         /// <summary>用户勾选的真实值（空串表示空白项）。</summary>
         public IList<string> SelectedValues
@@ -56,6 +57,7 @@ namespace BlockAttrEditor.UI.Forms
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.Manual;
+            TopMost = true;   // CAD 停靠面板是 topmost，筛选浮层必须在其上，否则会被盖住
             Font = UiTheme.FontBody;
             BackColor = UiTheme.BgBase;
 
@@ -171,10 +173,24 @@ namespace BlockAttrEditor.UI.Forms
         /// 点菜单外部（CAD 图纸或面板）时窗体失去激活。AutoCAD 宿主下应用级消息过滤器
         /// 收不到其它窗口的鼠标消息，Deactivate 是可靠的兜底：等同"确定"，保留勾选。
         /// </summary>
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            _shownAt = DateTime.UtcNow;
+            // CAD 宿主下 ShowDialog 有时不会主动把焦点交给浮层；这里主动激活，
+            // 否则一显示就触发 Deactivate，用户会以为“点了没反应”。
+            Activate();
+            BringToFront();
+        }
+
         protected override void OnDeactivate(EventArgs e)
         {
             base.OnDeactivate(e);
-            if (!_closing && Visible) Finish(DialogResult.OK);
+            if (_closing || !Visible) return;
+            // 显示后极短时间内失焦通常是宿主抢焦点，不是用户点了外部；
+            // 先忽略，交给 OutsideClickFilter 判断真正的点击。
+            if ((DateTime.UtcNow - _shownAt).TotalMilliseconds < 300) return;
+            Finish(DialogResult.OK);
         }
 
         /// <summary>按搜索词重建列表，保留已勾选状态。</summary>
