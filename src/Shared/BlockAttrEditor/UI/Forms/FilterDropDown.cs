@@ -16,7 +16,7 @@ namespace BlockAttrEditor.UI.Forms
     /// </summary>
     public class FilterDropDown : Form
     {
-        private const int MenuWidth = 280;
+        private const int MenuWidth = 240;
         private const int ListRowH = 16;
         // 列表高度固定：面板恒为同一尺寸的长方形，不随列内不同值数量变化。
         // 值少于此行数时留白，多于时滚动。
@@ -33,6 +33,8 @@ namespace BlockAttrEditor.UI.Forms
 
         private readonly TextBox _search;
         private readonly CheckedListBox _list;
+        private readonly CheckBox _addToFilter;
+        private readonly bool _hasExistingFilter;
         private readonly List<string> _values = new List<string>();      // 全部真实值（含空串）
         private readonly List<string> _shown = new List<string>();       // 当前显示项对应的真实值
         private readonly HashSet<string> _checked = new HashSet<string>(StringComparer.Ordinal);
@@ -41,6 +43,12 @@ namespace BlockAttrEditor.UI.Forms
         private bool _syncingItems;
         private bool _closing;
         private DateTime _shownAt;
+
+        /// <summary>勾选“将当前所选内容添加到筛选器”时，调用方应把结果与已有条件求并集。</summary>
+        public bool AddToExistingFilter
+        {
+            get { return _hasExistingFilter && _addToFilter.Checked; }
+        }
 
         /// <summary>用户勾选的真实值（空串表示空白项）。搜索词本身也是筛选条件：
         /// 搜索时只返回“勾选且匹配关键字”的值，和 Excel/WPS 一致。</summary>
@@ -86,27 +94,16 @@ namespace BlockAttrEditor.UI.Forms
                 foreach (string value in _values) _checked.Add(value);
 
             int listH = FixedVisibleRows * ListRowH + 2;
-            // 标题行：列名 + 命中数（评审 4.9），让面板标明筛选的是哪一列。
-            // 长列名会折行，固定给两行高度，避免“上面显示不全”。
-            int titleH = UiTheme.LabelH * 2;
-            int titleY = TopPad;
-            int searchY = titleY + titleH + UiTheme.SpaceXS;
+            // 顶部不再放“列名 + 命中数”：列名由表头提供，命中数由主界面状态栏提供。
+            // 去掉两行标题后，浮层更窄、列表可视行数不变，也少一块视觉噪声。
+            int searchY = TopPad;
             int listY = searchY + UiTheme.CtrlH + UiTheme.SpaceXS;
-            int btnY = listY + listH + UiTheme.SpaceS;
+            int addH = checkedValues != null ? UiTheme.LabelH + 4 : 0;
+            int addY = listY + listH + UiTheme.SpaceXS;
+            int btnY = addY + addH + UiTheme.SpaceS;
             int clientH = btnY + UiTheme.BtnH + UiTheme.SpaceS + 1;
             ClientSize = new Size(MenuWidth, clientH);
-
-            string titleText = string.IsNullOrEmpty(columnName) ? "筛选"
-                : columnName + "　共 " + _values.Count + " 个不同值 / 命中 " + matchedRows + " 行";
-            var title = new Label
-            {
-                Text = titleText, AutoSize = false,
-                Location = new Point(MarginX, titleY),
-                Size = new Size(MenuWidth - 2 * MarginX, titleH),
-                Font = UiTheme.FontBody, ForeColor = UiTheme.TextSub, BackColor = UiTheme.BgBase,
-                TextAlign = ContentAlignment.MiddleLeft
-            };
-            Controls.Add(title);
+            _hasExistingFilter = checkedValues != null;
 
             // 搜索框：Excel 2013+ 的筛选面板都有，输入即时过滤列表。
             // 占位文字用 Windows 原生 cue banner（EM_SETCUEBANNER），不要塞进 Text：
@@ -121,7 +118,7 @@ namespace BlockAttrEditor.UI.Forms
                 BorderStyle = BorderStyle.FixedSingle,
                 Text = ""
             };
-            _search.TextChanged += (s, e) => PopulateList();
+            _search.TextChanged += (s, e) => PopulateList(true);
             _search.HandleCreated += (s, e) => SetSearchCueBanner();
             Controls.Add(_search);
 
@@ -140,6 +137,20 @@ namespace BlockAttrEditor.UI.Forms
             };
             _list.ItemCheck += List_ItemCheck;
             Controls.Add(_list);
+
+            _addToFilter = new CheckBox
+            {
+                Text = "将当前所选内容添加到筛选器",
+                AutoSize = false,
+                Location = new Point(MarginX, addY),
+                Size = new Size(MenuWidth - 2 * MarginX, addH),
+                Font = UiTheme.FontBody,
+                ForeColor = UiTheme.TextMain,
+                BackColor = UiTheme.BgBase,
+                Visible = _hasExistingFilter,
+                Checked = false
+            };
+            Controls.Add(_addToFilter);
             PopulateList();
 
             // 底部两个基础按钮，居中；样式统一走 UiTheme
@@ -203,29 +214,35 @@ namespace BlockAttrEditor.UI.Forms
             SendMessage(_search.Handle, EM_SETCUEBANNER, (IntPtr)1, "搜索值");
         }
 
-        /// <summary>按搜索词重建列表，保留已勾选状态（Excel/WPS 行为）。</summary>
-        private void PopulateList()
+        /// <summary>按搜索词重建列表。selectMatches=true 时默认勾选全部匹配项
+        /// （用户输入搜索词后的默认状态：全选 + “添加到筛选器”不勾选）。</summary>
+        private void PopulateList(bool selectMatches = false)
         {
             _populating = true;
-            _list.Items.Clear();
-            _shown.Clear();
-
-            _list.Items.Add(SelectAllText);
-            _shown.Add(null);   // 首项不对应真实值
-            string keyword = (_search.Text ?? "").Trim();
-            foreach (string value in _values)
+            try
             {
-                string text = value.Length == 0 ? BlankText : value;
-                if (keyword.Length == 0 || text.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0)
+                _list.Items.Clear();
+                _shown.Clear();
+                if (selectMatches) _checked.Clear();
+
+                _list.Items.Add(SelectAllText);
+                _shown.Add(null);   // 首项不对应真实值
+                string keyword = (_search.Text ?? "").Trim();
+                foreach (string value in _values)
                 {
-                    _list.Items.Add(text);
-                    _shown.Add(value);
+                    string text = value.Length == 0 ? BlankText : value;
+                    if (keyword.Length == 0 || text.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        _list.Items.Add(text);
+                        _shown.Add(value);
+                        if (selectMatches) _checked.Add(value);
+                    }
                 }
+                for (int i = 1; i < _shown.Count; i++)
+                    _list.SetItemChecked(i, _checked.Contains(_shown[i]));
+                RefreshSelectAllState();
             }
-            for (int i = 1; i < _shown.Count; i++)
-                _list.SetItemChecked(i, _checked.Contains(_shown[i]));
-            RefreshSelectAllState();
-            _populating = false;
+            finally { _populating = false; }
         }
 
         /// <summary>"全选"项点击时切换所有可见项；其它项更新勾选集合。</summary>

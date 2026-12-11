@@ -1264,10 +1264,24 @@ namespace BlockAttrEditor.UI.Forms
                 if (_valueBox != null && !_valueBox.IsDisposed) _valueBox.Refresh();
                 if (result != DialogResult.OK) return;
                 IList<string> selected = menu.SelectedValues;
-                if (selected.Count == values.Count)
+                HashSet<string> existing;
+                bool hasExisting = _filters.TryGetValue(col, out existing);
+                if (menu.AddToExistingFilter && hasExisting)
+                {
+                    // Excel/WPS 的“将当前所选内容添加到筛选器”：并集保留旧值。
+                    var merged = new HashSet<string>(existing, StringComparer.Ordinal);
+                    merged.UnionWith(selected);
+                    if (merged.Count == values.Count) _filters.Remove(col);
+                    else _filters[col] = merged;
+                }
+                else if (selected.Count == values.Count)
+                {
                     _filters.Remove(col);   // 全选=不筛选，与 Excel 一致
+                }
                 else
+                {
                     _filters[col] = new HashSet<string>(selected, StringComparer.Ordinal);
+                }
             }
             ClearAllSelections();
             ApplyVisibleRows(true);
