@@ -121,6 +121,11 @@ namespace BlockAttrEditor.UI.Forms
         private static readonly Color GridLine = UiTheme.GridLine;
         private static readonly Color TableBorder = UiTheme.TableBorder;
         private static readonly Color AltRow = UiTheme.AltRow;
+        // 表头右侧筛选/排序按钮：常驻浅底色，避免在白底表头上“看不见”；
+        // 有筛选或排序时换成浅强调底色 + 强调色边框。
+        private static readonly Color HeaderButtonBg = Color.FromArgb(232, 238, 246);
+        private static readonly Color HeaderButtonActiveBg = Color.FromArgb(218, 232, 250);
+        private static readonly Color HeaderButtonBorder = Color.FromArgb(190, 203, 219);
 
         // 面板尺寸由 PaletteSet 管理（停靠位置/宽度/高度由 AutoCAD 记住），控件不再自己记窗口状态
         private const int GridMaxH = 15 * 24;   // 内容区最多 15 行；表头另算，合计 16 行
@@ -1542,7 +1547,7 @@ namespace BlockAttrEditor.UI.Forms
                 var filterButton = new Button
                 {
                     FlatStyle = FlatStyle.Flat,
-                    BackColor = BgHead,
+                    BackColor = HeaderButtonBg,
                     ForeColor = TextSub,
                     TabStop = false,
                     Cursor = Cursors.Hand,
@@ -1552,9 +1557,10 @@ namespace BlockAttrEditor.UI.Forms
                         Math.Max(0, label.Width - SortArrowLabel.IconAreaWidth - 2), 0),
                     Anchor = AnchorStyles.Top | AnchorStyles.Right
                 };
-                filterButton.FlatAppearance.BorderSize = 0;
-                filterButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(232, 237, 244);
-                filterButton.FlatAppearance.MouseDownBackColor = Color.FromArgb(220, 228, 238);
+                filterButton.FlatAppearance.BorderSize = 1;
+                filterButton.FlatAppearance.BorderColor = HeaderButtonBorder;
+                filterButton.FlatAppearance.MouseOverBackColor = Color.FromArgb(228, 234, 242);
+                filterButton.FlatAppearance.MouseDownBackColor = Color.FromArgb(214, 224, 238);
                 filterButton.Paint += (s, e) =>
                 {
                     var g = e.Graphics;
@@ -1725,22 +1731,35 @@ namespace BlockAttrEditor.UI.Forms
                 label.Location = new Point(ColumnX(col) + 2 - sx - CheckWidth, GridHeaderLabelY);
                 label.Size = new Size(_colWidths[col] - 4, GridHeaderH - 4);
                 label.Text = _columns[col];
-                // 排序列变蓝 + 自绘三角箭头（几何绘制，宿主下可靠）
+                // 表头文字始终保持深灰；排序/筛选状态只由右侧按钮表达。
                 var arrowLabel = label as SortArrowLabel;
-                if (col == _sortColumn)
+                label.ForeColor = TextMain;
+                bool sorted = col == _sortColumn;
+                bool filtered = _filters.ContainsKey(col);
+                if (arrowLabel != null)
                 {
-                    label.ForeColor = Accent;
-                    if (arrowLabel != null)
-                        arrowLabel.Direction = _sortAscending ? SortDirection.Ascending : SortDirection.Descending;
+                    arrowLabel.Direction = sorted
+                        ? (_sortAscending ? SortDirection.Ascending : SortDirection.Descending)
+                        : SortDirection.None;
+                    arrowLabel.FilterActive = filtered;
+                    StyleHeaderButton(arrowLabel, sorted || filtered);
                 }
-                else
-                {
-                    label.ForeColor = TextMain;
-                    if (arrowLabel != null)
-                        arrowLabel.Direction = SortDirection.None;
-                }
-                if (arrowLabel != null) arrowLabel.FilterActive = _filters.ContainsKey(col);
             }
+        }
+
+        /// <summary>表头筛选/排序按钮的底色：常驻浅色；有筛选或排序时换浅蓝底和强调色边框。</summary>
+        private static void StyleHeaderButton(SortArrowLabel label, bool highlighted)
+        {
+            if (label == null || label.Controls.Count == 0) return;
+            var button = label.Controls[0] as Button;
+            if (button == null) return;
+            button.BackColor = highlighted ? HeaderButtonActiveBg : HeaderButtonBg;
+            button.FlatAppearance.BorderColor = highlighted ? Accent : HeaderButtonBorder;
+            button.FlatAppearance.MouseOverBackColor = highlighted
+                ? Color.FromArgb(210, 226, 246)
+                : Color.FromArgb(218, 228, 240);
+            button.FlatAppearance.MouseDownBackColor = Color.FromArgb(202, 218, 238);
+            button.Invalidate();
         }
 
         /// <summary>状态栏改文案或改宽度时同步悬停提示：文字被省略号截断才挂全文，放得下就不弹。</summary>
