@@ -1412,22 +1412,43 @@ namespace BlockAttrEditor.UI.Forms
             _hScroll.Location = new Point(Gap, PadTop + GridHeaderH + h + HScrollGap);
             _hScroll.Width = tableW;
             _hScroll.Height = HScrollH;
-            // 垂直滚动条紧贴数据区右侧
-            _vScroll.Location = new Point(Gap + tableW, PadTop + GridHeaderH);
+            // 垂直滚动条紧贴数据区右侧；位置跟着表格右边缘，但不允许被表格/水平条盖住
+            int vx = Gap + tableW;
+            int maxVx = _gridHost.ClientSize.Width - _vScroll.Width - 1;
+            if (vx > maxVx) vx = maxVx;
+            _vScroll.Location = new Point(vx, PadTop + GridHeaderH);
             _vScroll.Height = h;
             UpdateVerticalScroll();
+            _vScroll.BringToFront();
         }
 
         /// <summary>根据内容宽度更新水平滚动条的范围与可见性。</summary>
         private void UpdateHorizontalScroll()
         {
             int max = _virtualGrid.HorizontalScrollMax;
-            _hScroll.Visible = max > 0;
-            if (!_hScroll.Visible) return;
+            if (max <= 0)
+            {
+                // 内容不再超宽时必须把旧偏移归零：否则表格变宽、滚动条消失后，
+                // 第一列仍停在旧 ScrollX 上，看起来就是“左边被裁掉”。
+                _hScroll.Visible = false;
+                if (_hScroll.Value != 0) _hScroll.Value = 0;
+                if (_virtualGrid.ScrollX != 0) _virtualGrid.ScrollX = 0;
+                ApplyHeaderScroll();
+                _virtualGrid.Update();
+                return;
+            }
+            _hScroll.Visible = true;
             // HScrollBar 实际最大 Value = Maximum - LargeChange + 1，故加回 LargeChange - 1
             _hScroll.Maximum = max + _hScroll.LargeChange - 1;
+            int gridX = Math.Min(_virtualGrid.ScrollX, max);
+            if (gridX != _virtualGrid.ScrollX)
+            {
+                _virtualGrid.ScrollX = gridX;
+                ApplyHeaderScroll();
+            }
             int v = Math.Min(_hScroll.Value, max);
             if (v != _hScroll.Value) _hScroll.Value = v;
+            else ApplyHeaderScroll();
         }
 
         private void HScroll_ValueChanged(object sender, EventArgs e)
@@ -1472,6 +1493,7 @@ namespace BlockAttrEditor.UI.Forms
             _vScroll.Maximum = max + _vScroll.LargeChange - 1;
             int v = Math.Min(_vScroll.Value, max);
             if (v != _vScroll.Value) _vScroll.Value = v;
+            _vScroll.BringToFront();
         }
 
         private void VScroll_ValueChanged(object sender, EventArgs e)
