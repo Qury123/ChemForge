@@ -199,6 +199,7 @@ namespace BlockAttrEditor.UI.Forms
                 ItemHeight = ListRowH
             };
             _list.ItemCheck += List_ItemCheck;
+            _list.MouseWheel += List_MouseWheel;
             _listFrame.Controls.Add(_list);
 
             // 搜索无命中时，用 Excel 式提示盖住空白列表，而不是留一块白。
@@ -388,6 +389,25 @@ namespace BlockAttrEditor.UI.Forms
             else _checked.Remove(value);
             // 勾选变化后用 BeginInvoke 刷新“全选”，避免在 ItemCheck 内递归改选中态
             BeginInvoke(new Action(RefreshSelectAllState));
+        }
+
+        /// <summary>
+        /// 滚轮按“一行”滚动，而不是 WinForms 默认的一次三行。
+        /// 默认三行在 8 行高的筛选浮层里会跳过中间项，视觉上像卡顿；这里接管并标记 Handled，
+        /// 阻止原生 CheckedListBox 再滚动一次。
+        /// </summary>
+        private void List_MouseWheel(object sender, MouseEventArgs e)
+        {
+            var handled = e as HandledMouseEventArgs;
+            if (handled != null) handled.Handled = true;
+            if (_shown.Count == 0) return;
+            int visibleRows = Math.Max(1, _list.ClientSize.Height / Math.Max(1, _list.ItemHeight));
+            int maxTop = Math.Max(0, _shown.Count - visibleRows);
+            int step = e.Delta > 0 ? -1 : 1;
+            int top = _list.TopIndex + step;
+            if (top < 0) top = 0;
+            else if (top > maxTop) top = maxTop;
+            _list.TopIndex = top;
         }
 
         /// <summary>“（全选）”切换所有可见值。</summary>
