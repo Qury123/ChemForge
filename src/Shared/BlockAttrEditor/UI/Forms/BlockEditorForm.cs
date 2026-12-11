@@ -1511,12 +1511,19 @@ namespace BlockAttrEditor.UI.Forms
                     FilterActive = _filters.ContainsKey(c)
                 };
                 // Excel 式三区分派：倒三角单击筛选；分隔线双击调列宽；其余双击排序。
-                label.MouseClick += (s, e) =>
+                // 用 MouseUp 而不是 MouseClick：CAD 宿主下 Label 的 Click 在
+                // “按下-抬起”被表头拖动/双击序列打断时可能不派发，MouseUp 更可靠。
+                label.MouseUp += (s, e) =>
                 {
                     if (_suppressHeaderClick) return;
                     if (e.Button != MouseButtons.Left) return;
                     var al = s as SortArrowLabel;
-                    if (al != null && al.IsFilterButtonHit(e.X)) OpenFilter(c, al);
+                    if (al != null && al.IsFilterButtonHit(e.X))
+                    {
+                        D("UI 筛选 命中 x=" + e.X + " 宽=" + al.Width
+                          + " 命中宽=" + al.FilterHitWidth);
+                        OpenFilter(c, al);
+                    }
                 };
                 label.MouseDoubleClick += (s, e) =>
                 {
