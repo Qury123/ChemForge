@@ -155,7 +155,7 @@ namespace BlockAttrEditor.UI.Forms
         // 表头强制单行：列宽按“列名完整宽度 + 图标占位”计算，窄面板靠水平滚动。
         private const int GridHeaderH = RowH;  // 单行 9pt 表头；列宽保证列名完整
         private const int GridHeaderLabelY = 2;   // 表头列名统一 y；必须与底边框留出 1px，不能被标签盖住
-        private const int HeaderIconReserve = 34; // 右侧一体化筛选/排序按钮占位
+        private const int HeaderIconReserve = 22; // 右侧 20px 方形按钮 + 2px 右留白
         private const int HeaderTextPad = 4;      // 表头文字区左右呼吸位
         private const int Gap = 12;          // 统一水平间距（页边距/标签起点）
         private const int PadTop = 8;        // 表格区距顶部工具条的间距；为 12 行内容多留 4px
@@ -1552,7 +1552,8 @@ namespace BlockAttrEditor.UI.Forms
                     TabStop = false,
                     Cursor = Cursors.Hand,
                     Text = string.Empty,
-                    Size = new Size(SortArrowLabel.IconAreaWidth, GridHeaderH - 4),
+                    Size = new Size(SortArrowLabel.IconAreaWidth,
+                        Math.Min(SortArrowLabel.IconAreaWidth, GridHeaderH - 4)),
                     Location = new Point(
                         Math.Max(0, label.Width - SortArrowLabel.IconAreaWidth - 2), 0),
                     Anchor = AnchorStyles.Top | AnchorStyles.Right
@@ -1568,11 +1569,11 @@ namespace BlockAttrEditor.UI.Forms
                     bool active = label.FilterActive;
                     SortDirection dir = label.Direction;
                     Color icon = active ? Accent : TextSub;
-                    int cy = filterButton.Height / 2;
 
-                    // 左：漏斗（无筛选空心，有筛选实心）。
-                    int fx = dir == SortDirection.None ? 9 : 5;
-                    int fy = cy - 5;
+                    // 左：漏斗（无筛选空心，有筛选实心）。20×20 方按钮内，
+                    // 漏斗保持在左上，右下角留给小箭头。
+                    int fx = dir == SortDirection.None ? 4 : 3;
+                    int fy = 2;
                     var funnel = new[]
                     {
                         new Point(fx, fy),
@@ -1593,12 +1594,12 @@ namespace BlockAttrEditor.UI.Forms
                             g.DrawPolygon(pen, funnel);
                     }
 
-                    // 右：排序方向（升序向上、降序向下）。Excel 的箭头很小，
-                    // 这里缩到 6px 高、4px 宽，避免抢过表头文字。
+                    // 右：排序方向（升序向上、降序向下）。箭头 4×6，贴在漏斗
+                    // 右下角外侧；按钮 20×20 内右/下各留 1px，不压边框。
                     if (dir != SortDirection.None)
                     {
-                        int ax = 24;
-                        int top = cy - 3;
+                        int ax = 17;
+                        int top = 11;
                         using (var pen = new Pen(Accent, 1.2f))
                         {
                             if (dir == SortDirection.Ascending)

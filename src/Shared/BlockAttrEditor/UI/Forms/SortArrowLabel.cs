@@ -12,8 +12,8 @@ namespace BlockAttrEditor.UI.Forms
     /// </summary>
     public class SortArrowLabel : Label
     {
-        /// <summary>右侧一体化按钮占用的逻辑宽度。</summary>
-        public const int IconAreaWidth = 32;
+        /// <summary>右侧一体化方形按钮占用的逻辑宽度（20×20，表头高 24 不超出）。</summary>
+        public const int IconAreaWidth = 20;
 
         private SortDirection _direction = SortDirection.None;
         private bool _filterActive;
@@ -97,7 +97,7 @@ namespace BlockAttrEditor.UI.Forms
             using (Brush bg = new SolidBrush(BackColor))
                 g.FillRectangle(bg, ClientRectangle);
 
-            // 文字区给右侧 32px 按钮让位；表头仍强制单行，不换行、不省略。
+            // 文字区给右侧 20px 方形按钮让位；表头仍强制单行，不换行、不省略。
             int textW = Width - Padding.Left - Padding.Right - IconAreaWidth - 4;
             if (textW <= 0 || string.IsNullOrEmpty(Text)) return;
 
