@@ -1593,31 +1593,32 @@ namespace BlockAttrEditor.UI.Forms
                             g.DrawPolygon(pen, funnel);
                     }
 
-                    // 右：排序方向（升序向上、降序向下），与漏斗共用按钮。
+                    // 右：排序方向（升序向上、降序向下）。Excel 的箭头很小，
+                    // 这里缩到 6px 高、4px 宽，避免抢过表头文字。
                     if (dir != SortDirection.None)
                     {
-                        int ax = 23;
-                        int top = cy - 5;
-                        using (var pen = new Pen(Accent, 1.5f))
+                        int ax = 24;
+                        int top = cy - 3;
+                        using (var pen = new Pen(Accent, 1.2f))
                         {
                             if (dir == SortDirection.Ascending)
                             {
-                                g.DrawLine(pen, ax, top + 9, ax, top + 2);
+                                g.DrawLine(pen, ax, top + 5, ax, top + 1);
                                 g.FillPolygon(pen.Brush, new[]
                                 {
-                                    new Point(ax - 3, top + 3),
-                                    new Point(ax + 3, top + 3),
+                                    new Point(ax - 2, top + 2),
+                                    new Point(ax + 2, top + 2),
                                     new Point(ax, top)
                                 });
                             }
                             else
                             {
-                                g.DrawLine(pen, ax, top, ax, top + 7);
+                                g.DrawLine(pen, ax, top, ax, top + 4);
                                 g.FillPolygon(pen.Brush, new[]
                                 {
-                                    new Point(ax - 3, top + 6),
-                                    new Point(ax + 3, top + 6),
-                                    new Point(ax, top + 9)
+                                    new Point(ax - 2, top + 4),
+                                    new Point(ax + 2, top + 4),
+                                    new Point(ax, top + 6)
                                 });
                             }
                         }
