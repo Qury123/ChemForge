@@ -38,6 +38,13 @@ namespace BlockAttrEditor.UI.Forms
         private readonly CheckedListBox _list;
         private readonly CheckBox _addToFilter;
         private readonly bool _hasExistingFilter;
+        private readonly int _selectH;
+        private readonly int _addH;
+        private readonly int _listH;
+        private Button _ok;
+        private Button _cancel;
+        private Label _noMatch;
+        private Point _anchor;
         private readonly List<string> _values = new List<string>();      // 全部真实值（含空串）
         private readonly List<string> _shown = new List<string>();       // 当前显示项对应的真实值
         private readonly HashSet<string> _checked = new HashSet<string>(StringComparer.Ordinal);
@@ -103,18 +110,19 @@ namespace BlockAttrEditor.UI.Forms
             if (checkedValues == null)
                 foreach (string value in _values) _checked.Add(value);
 
-            int listH = FixedVisibleRows * ListRowH + 2;
+            _listH = FixedVisibleRows * ListRowH + 2;
             // 顶部排序按钮：升序/降序各占一半宽度，搜索框和列表整体下移。
             // 排序按钮只排序，不提交筛选勾选；由 OpenFilter 读取 SortRequested 处理。
             int sortY = TopPad;
             int sortH = UiTheme.BtnH;
             int searchY = sortY + sortH + UiTheme.SpaceXS;
             int listY = searchY + UiTheme.CtrlH + UiTheme.SpaceXS;
-            int selectH = UiTheme.LabelH + 4;
-            int addH = checkedValues != null ? UiTheme.LabelH + 4 : 0;
+            _selectH = UiTheme.LabelH + 4;
+            _addH = UiTheme.LabelH + 4;
             // 列表、“全选”和“添加到筛选器”共用同一个外框；后两者在框内顶部，
             // 顺序与 Excel/WPS 一致：“（全选）”在上，“将当前所选内容添加到筛选器”紧随其下。
-            int frameH = selectH + addH + listH;
+            // “添加到筛选器”是否显示由搜索词和命中数动态决定，见 UpdateAddToFilterVisibility。
+            int frameH = _selectH + _addH + _listH;
             int btnY = listY + frameH + UiTheme.SpaceS;
             int clientH = btnY + UiTheme.BtnH + UiTheme.SpaceS + 1;
             ClientSize = new Size(MenuWidth, clientH);
@@ -152,8 +160,8 @@ namespace BlockAttrEditor.UI.Forms
             {
                 Text = SelectAllText,
                 AutoSize = false,
-                Location = new Point(5, 2),
-                Size = new Size(MenuWidth - 2 * MarginX - 10, selectH - 2),
+                Location = new Point(1, 2),
+                Size = new Size(MenuWidth - 2 * MarginX - 2, _selectH - 2),
                 Font = UiTheme.FontBody,
                 ForeColor = UiTheme.TextMain,
                 BackColor = UiTheme.BgBase
@@ -165,21 +173,21 @@ namespace BlockAttrEditor.UI.Forms
             {
                 Text = "将当前所选内容添加到筛选器",
                 AutoSize = false,
-                Location = new Point(5, selectH),
-                Size = new Size(MenuWidth - 2 * MarginX - 10, Math.Max(addH, 24)),
+                Location = new Point(1, _selectH),
+                Size = new Size(MenuWidth - 2 * MarginX - 2, Math.Max(_addH, 24)),
                 Font = UiTheme.FontBody,
                 ForeColor = UiTheme.TextMain,
                 BackColor = UiTheme.BgBase,
-                Visible = _hasExistingFilter,
+                Visible = false,   // 仅在“输入了搜索词且筛出了结果”时显示
                 Checked = false
             };
-            if (_hasExistingFilter) _listFrame.Controls.Add(_addToFilter);
+            _listFrame.Controls.Add(_addToFilter);
 
             // 复选列表：只放真实值；“全选”已移到列表上方。
             _list = new CheckedListBox
             {
-                Location = new Point(1, selectH + addH),
-                Size = new Size(MenuWidth - 2 * MarginX - 2, listH - 2),
+                Location = new Point(1, _selectH + _addH),
+                Size = new Size(MenuWidth - 2 * MarginX - 2, _listH - 2),
                 BorderStyle = BorderStyle.None,
                 CheckOnClick = true,
                 Font = UiTheme.FontBody,
@@ -190,6 +198,17 @@ namespace BlockAttrEditor.UI.Forms
             };
             _list.ItemCheck += List_ItemCheck;
             _listFrame.Controls.Add(_list);
+
+            // 搜索无命中时，用 Excel 式提示盖住空白列表，而不是留一块白。
+            _noMatch = new Label
+            {
+                Text = "无匹配项",
+                TextAlign = ContentAlignment.MiddleCenter,
+                ForeColor = UiTheme.TextSub,
+                BackColor = UiTheme.BgBase,
+                Visible = false
+            };
+            _listFrame.Controls.Add(_noMatch);
             PopulateList();
 
             // 顶部排序按钮：仿 Excel/WPS，把排序从“双击表头”搬到可见入口。
@@ -211,18 +230,20 @@ namespace BlockAttrEditor.UI.Forms
             // 底部两个基础按钮，居中；样式统一走 UiTheme
             int totalBtnW = UiTheme.BtnW * 2 + UiTheme.BtnGap;
             int btnX = (MenuWidth - totalBtnW) / 2;
-            var ok = UiTheme.CreateButton("确定", true);
-            ok.Location = new Point(btnX, btnY);
-            ok.Click += (s, e) => { Finish(DialogResult.OK); };
-            var cancel = UiTheme.CreateButton("取消", false);
-            cancel.Location = new Point(btnX + UiTheme.BtnW + UiTheme.BtnGap, btnY);
-            cancel.Click += (s, e) => { Finish(DialogResult.Cancel); };
-            Controls.Add(ok);
-            Controls.Add(cancel);
-            CancelButton = cancel;
-            AcceptButton = ok;
+            _ok = UiTheme.CreateButton("确定", true);
+            _ok.Location = new Point(btnX, btnY);
+            _ok.Click += (s, e) => { Finish(DialogResult.OK); };
+            _cancel = UiTheme.CreateButton("取消", false);
+            _cancel.Location = new Point(btnX + UiTheme.BtnW + UiTheme.BtnGap, btnY);
+            _cancel.Click += (s, e) => { Finish(DialogResult.Cancel); };
+            Controls.Add(_ok);
+            Controls.Add(_cancel);
+            CancelButton = _cancel;
+            AcceptButton = _ok;
 
             _filter = new OutsideClickFilter(this);
+            _anchor = anchor;
+            UpdateAddToFilterVisibility();
             Location = FitToScreen(anchor, Size);
         }
 
@@ -302,8 +323,50 @@ namespace BlockAttrEditor.UI.Forms
                 for (int i = 0; i < _shown.Count; i++)
                     _list.SetItemChecked(i, _checked.Contains(_shown[i]));
                 RefreshSelectAllState();
+                UpdateAddToFilterVisibility();
             }
             finally { _populating = false; }
+        }
+
+        /// <summary>
+        /// “将当前所选内容添加到筛选器”只在“输入了搜索词 + 筛出了结果 + 该列已有条件”时出现。
+        /// 出现/隐藏时同步收缩列表区域和浮层高度，避免留空行；无命中时显示“无匹配项”。
+        /// </summary>
+        private void UpdateAddToFilterVisibility()
+        {
+            if (_addToFilter == null || _listFrame == null || _list == null) return;
+            string keyword = (_search.Text ?? "").Trim();
+            bool showAdd = _hasExistingFilter && keyword.Length > 0 && _shown.Count > 0;
+            _addToFilter.Visible = showAdd;
+
+            int addH = showAdd ? _addH : 0;
+            int listTop = _selectH + addH;
+            _list.Top = listTop;
+            _list.Height = Math.Max(1, _listH - 2);
+            _listFrame.Height = _selectH + addH + _listH;
+
+            if (_noMatch != null)
+            {
+                bool noMatch = keyword.Length > 0 && _shown.Count == 0;
+                _noMatch.Bounds = new Rectangle(1, listTop,
+                    Math.Max(1, _listFrame.Width - 2), Math.Max(1, _listH - 2));
+                _list.Visible = !noMatch;
+                _noMatch.Visible = noMatch;
+                if (noMatch) _noMatch.BringToFront();
+            }
+
+            if (_ok != null && _cancel != null)
+            {
+                int btnY = _listFrame.Bottom + UiTheme.SpaceS;
+                _ok.Top = btnY;
+                _cancel.Top = btnY;
+                int h = btnY + UiTheme.BtnH + UiTheme.SpaceS + 1;
+                if (ClientSize.Height != h)
+                {
+                    ClientSize = new Size(MenuWidth, h);
+                    if (_anchor != Point.Empty) Location = FitToScreen(_anchor, Size);
+                }
+            }
         }
 
         /// <summary>列表项勾选变化：更新勾选集合，并同步上方“全选”。</summary>
