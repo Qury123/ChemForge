@@ -1827,7 +1827,10 @@ namespace BlockAttrEditor.UI.Forms
 
         private void ForwardHeaderMouse(Panel line, MouseEventArgs e, int kind)
         {
-            if (line == null || _headerDataPanel == null) return;
+            // 自动列宽会重排可见列线；双击/拖动产生的后续鼠标消息可能仍指向
+            // 已经 Dispose 的 1px Panel，直接 PointToScreen 会抛 ObjectDisposedException。
+            if (line == null || line.IsDisposed || _headerDataPanel == null || _headerDataPanel.IsDisposed)
+                return;
             Point p = _headerDataPanel.PointToClient(line.PointToScreen(e.Location));
             var args = new MouseEventArgs(e.Button, e.Clicks, p.X, p.Y, e.Delta);
             if (kind == 0) HeaderPanelMouseDown(_headerDataPanel, args);
