@@ -16,7 +16,7 @@ namespace BlockAttrEditor.UI.Forms
     /// </summary>
     public class FilterDropDown : Form
     {
-        private const int MenuWidth = 250;
+        private const int MenuWidth = 340;
         private const int ListRowH = 16;
         // 列表高度固定：面板恒为同一尺寸的长方形，不随列内不同值数量变化。
         // 值少于此行数时留白，多于时滚动。
@@ -70,9 +70,11 @@ namespace BlockAttrEditor.UI.Forms
                 foreach (string value in _values) _checked.Add(value);
 
             int listH = FixedVisibleRows * ListRowH + 2;
-            // 标题行：列名 + 命中数（评审 4.9），让面板标明筛选的是哪一列
+            // 标题行：列名 + 命中数（评审 4.9），让面板标明筛选的是哪一列。
+            // 长列名会折行，固定给两行高度，避免“上面显示不全”。
+            int titleH = UiTheme.LabelH * 2;
             int titleY = TopPad;
-            int searchY = titleY + UiTheme.LabelH + UiTheme.SpaceXS;
+            int searchY = titleY + titleH + UiTheme.SpaceXS;
             int listY = searchY + UiTheme.CtrlH + UiTheme.SpaceXS;
             int btnY = listY + listH + UiTheme.SpaceS;
             int clientH = btnY + UiTheme.BtnH + UiTheme.SpaceS + 1;
@@ -84,7 +86,7 @@ namespace BlockAttrEditor.UI.Forms
             {
                 Text = titleText, AutoSize = false,
                 Location = new Point(MarginX, titleY),
-                Size = new Size(MenuWidth - 2 * MarginX, UiTheme.LabelH),
+                Size = new Size(MenuWidth - 2 * MarginX, titleH),
                 Font = UiTheme.FontBody, ForeColor = UiTheme.TextSub, BackColor = UiTheme.BgBase,
                 TextAlign = ContentAlignment.MiddleLeft
             };

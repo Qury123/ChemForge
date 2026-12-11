@@ -1257,6 +1257,11 @@ namespace BlockAttrEditor.UI.Forms
                 var owner = FindForm();
                 DialogResult result = owner != null ? menu.ShowDialog(owner) : menu.ShowDialog(this);
                 D("UI 筛选 关闭 结果=" + result + " 勾选=" + menu.SelectedValues.Count);
+                // CAD 停靠面板在浮层关闭后经常只重绘露出的区域，批量输入框会看起来“空了”。
+                // 这里强制整控件重绘一次；文本本身不动，只修复宿主留下的脏区。
+                Invalidate(true);
+                Update();
+                if (_valueBox != null && !_valueBox.IsDisposed) _valueBox.Refresh();
                 if (result != DialogResult.OK) return;
                 IList<string> selected = menu.SelectedValues;
                 if (selected.Count == values.Count)
