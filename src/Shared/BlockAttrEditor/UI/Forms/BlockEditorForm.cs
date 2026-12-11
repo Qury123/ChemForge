@@ -150,7 +150,7 @@ namespace BlockAttrEditor.UI.Forms
         // 表头强制单行：列宽按“列名完整宽度 + 图标占位”计算，窄面板靠水平滚动。
         private const int GridHeaderH = RowH;  // 单行 9pt 表头；列宽保证列名完整
         private const int GridHeaderLabelY = 2;   // 表头列名统一 y；必须与底边框留出 1px，不能被标签盖住
-        private const int HeaderIconReserve = 28; // 右侧排序/筛选图标组占位
+        private const int HeaderIconReserve = 34; // 右侧一体化筛选/排序按钮占位
         private const int HeaderTextPad = 4;      // 表头文字区左右呼吸位
         private const int Gap = 12;          // 统一水平间距（页边距/标签起点）
         private const int PadTop = 8;        // 表格区距顶部工具条的间距；为 12 行内容多留 4px
@@ -1535,9 +1535,10 @@ namespace BlockAttrEditor.UI.Forms
                     SortColor = Accent,
                     FilterActive = _filters.ContainsKey(c)
                 };
-                // 筛选三角用真实 Button 子控件承接点击。CAD Palette 对 Label 的
-                // Click/MouseUp 事件派发不稳定（MouseMove 能到、按下/抬起会被吞），
-                // 独立按钮是宿主下唯一可靠的点击入口；外观仍由 Paint 画三角。
+                // 筛选/排序一体化图标用真实 Button 子控件承接点击。CAD Palette 对
+                // Label 的 Click/MouseUp 事件派发不稳定（MouseMove 能到、按下/抬起
+                // 会被吞），独立按钮是宿主下唯一可靠的点击入口；漏斗与排序箭头
+                // 都由按钮的 Paint 绘制。
                 var filterButton = new Button
                 {
                     FlatStyle = FlatStyle.Flat,
@@ -1546,8 +1547,9 @@ namespace BlockAttrEditor.UI.Forms
                     TabStop = false,
                     Cursor = Cursors.Hand,
                     Text = string.Empty,
-                    Size = new Size(16, Math.Max(12, GridHeaderH - 8)),
-                    Location = new Point(Math.Max(0, label.Width - 18), 2),
+                    Size = new Size(SortArrowLabel.IconAreaWidth, GridHeaderH - 4),
+                    Location = new Point(
+                        Math.Max(0, label.Width - SortArrowLabel.IconAreaWidth - 2), 0),
                     Anchor = AnchorStyles.Top | AnchorStyles.Right
                 };
                 filterButton.FlatAppearance.BorderSize = 0;
@@ -1557,17 +1559,62 @@ namespace BlockAttrEditor.UI.Forms
                 {
                     var g = e.Graphics;
                     g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                    int cx = filterButton.Width / 2;
+                    bool active = label.FilterActive;
+                    SortDirection dir = label.Direction;
+                    Color icon = active ? Accent : TextSub;
                     int cy = filterButton.Height / 2;
-                    using (var brush = new SolidBrush(
-                        label.FilterActive ? Accent : TextSub))
+
+                    // 左：漏斗（无筛选空心，有筛选实心）。
+                    int fx = dir == SortDirection.None ? 9 : 5;
+                    int fy = cy - 5;
+                    var funnel = new[]
                     {
-                        g.FillPolygon(brush, new[]
+                        new Point(fx, fy),
+                        new Point(fx + 11, fy),
+                        new Point(fx + 7, fy + 4),
+                        new Point(fx + 7, fy + 8),
+                        new Point(fx + 3, fy + 11),
+                        new Point(fx + 3, fy + 4)
+                    };
+                    if (active)
+                    {
+                        using (var brush = new SolidBrush(icon))
+                            g.FillPolygon(brush, funnel);
+                    }
+                    else
+                    {
+                        using (var pen = new Pen(icon, 1.3f))
+                            g.DrawPolygon(pen, funnel);
+                    }
+
+                    // 右：排序方向（升序向上、降序向下），与漏斗共用按钮。
+                    if (dir != SortDirection.None)
+                    {
+                        int ax = 23;
+                        int top = cy - 5;
+                        using (var pen = new Pen(Accent, 1.5f))
                         {
-                            new Point(cx - 4, cy - 2),
-                            new Point(cx + 4, cy - 2),
-                            new Point(cx, cy + 3)
-                        });
+                            if (dir == SortDirection.Ascending)
+                            {
+                                g.DrawLine(pen, ax, top + 9, ax, top + 2);
+                                g.FillPolygon(pen.Brush, new[]
+                                {
+                                    new Point(ax - 3, top + 3),
+                                    new Point(ax + 3, top + 3),
+                                    new Point(ax, top)
+                                });
+                            }
+                            else
+                            {
+                                g.DrawLine(pen, ax, top, ax, top + 7);
+                                g.FillPolygon(pen.Brush, new[]
+                                {
+                                    new Point(ax - 3, top + 6),
+                                    new Point(ax + 3, top + 6),
+                                    new Point(ax, top + 9)
+                                });
+                            }
+                        }
                     }
                 };
                 filterButton.Click += (s, e) =>
@@ -1575,22 +1622,14 @@ namespace BlockAttrEditor.UI.Forms
                     D("UI 筛选 按钮命中 列=[" + _columns[col] + "]");
                     OpenFilter(col, label);
                 };
+                if (_statusTip != null)
+                    _statusTip.SetToolTip(filterButton, "筛选和排序");
                 label.Controls.Add(filterButton);
-                // Excel 式两区分派：倒三角单击筛选；分隔线双击调列宽。
-                // 排序已移到筛选浮层顶部的“升序/降序”按钮，表头双击不再排序。
-                // 用 MouseDown 而不是 Click/MouseUp：CAD 宿主下 Label 的单击序列会被
-                // 表头拖动/双击/捕获打断，MouseDown 是唯一稳定到达的事件。
+                // 表头文字区只负责选择/拖动；筛选和排序统一由右侧真实按钮承接。
+                // 保留 MouseDown 转发给表头拖动逻辑，避免整列不能拖动。
                 label.MouseDown += (s, e) =>
                 {
                     if (e.Button != MouseButtons.Left) return;
-                    var al = s as SortArrowLabel;
-                    if (al != null && al.IsFilterButtonHit(e.X))
-                    {
-                        D("UI 筛选 按下命中 x=" + e.X + " 宽=" + al.Width
-                          + " 命中宽=" + al.FilterHitWidth);
-                        BeginInvoke(new Action(() => OpenFilter(c, al)));
-                        return;
-                    }
                     HeaderMouseDown(PanelPointFrom((Control)s, e.Location));
                 };
                 label.MouseDoubleClick += (s, e) =>
@@ -1598,7 +1637,6 @@ namespace BlockAttrEditor.UI.Forms
                     if (_suppressHeaderClick) return;
                     var al = s as SortArrowLabel;
                     if (al == null) return;
-                    if (al.IsFilterButtonHit(e.X)) return;   // 倒三角上双击不触发排序
                     if (al.IsEdgeHit(e.X)) VirtualHeaderEdgeDoubleClicked(col);
                 };
                 // 分隔线拖动：标签盖住了列宽的大部分，事件转发到面板统一坐标处理
