@@ -1525,6 +1525,7 @@ namespace BlockAttrEditor.UI.Forms
             // 清掉上一组的列名（含边框线），冻结列面板是兄弟控件，不受影响
             for (int i = _headerDataPanel.Controls.Count - 1; i >= 0; i--)
                 _headerDataPanel.Controls[i].Dispose();
+            _hdrColumnLines.Clear();
 
             _virtualHeader.Size = new Size(TableDisplayWidth, GridHeaderH);
             _headerDataPanel.Bounds = new Rectangle(CheckWidth, 0,
@@ -1749,37 +1750,79 @@ namespace BlockAttrEditor.UI.Forms
         private void RefreshHeaderColumnLines()
         {
             if (_gridHost == null) return;
-            foreach (var line in _hdrColumnLines)
+            if (_columns == null || _columns.Count == 0 || _headerDataPanel == null)
             {
-                if (line.Parent != null) line.Parent.Controls.Remove(line);
-                line.Dispose();
+                RemoveAllHeaderColumnLines();
+                return;
             }
-            _hdrColumnLines.Clear();
-            if (_columns == null || _columns.Count == 0 || _headerDataPanel == null) return;
 
             int sx = _virtualGrid.ScrollX;
             int leftLimit = CheckWidth;
             int rightLimit = TableDisplayWidth - 1;
+            var wanted = new HashSet<int>();
             for (int c = 0; c < _columns.Count; c++)
             {
                 int x = ColumnX(c) - sx - CheckWidth;
-                if (x <= leftLimit || x >= rightLimit) continue;
-                var line = new Panel
-                {
-                    Location = new Point(x, 0),
-                    Size = new Size(BorderLineW, GridHeaderH),
-                    BackColor = TableBorder,
-                    TabStop = false,
-                    Cursor = Cursors.VSplit
-                };
-                line.MouseDown += (s, e) => ForwardHeaderMouse(line, e, 0);
-                line.MouseMove += (s, e) => ForwardHeaderMouse(line, e, 1);
-                line.MouseUp += (s, e) => ForwardHeaderMouse(line, e, 2);
-                line.MouseDoubleClick += (s, e) => ForwardHeaderMouse(line, e, 3);
-                _headerDataPanel.Controls.Add(line);
-                line.BringToFront();
-                _hdrColumnLines.Add(line);
+                if (x > leftLimit && x < rightLimit) wanted.Add(c);
             }
+
+            // 拖动列宽时每帧都在这里：只移动已有的 1px 线，不再 Dispose/新建。
+            // 旧实现每帧重建子控件，旧线像素来不及擦除，拖动时就会出现重影/延迟。
+            for (int i = _hdrColumnLines.Count - 1; i >= 0; i--)
+            {
+                Panel old = _hdrColumnLines[i];
+                int col = old.Tag is int ? (int)old.Tag : -1;
+                if (old.IsDisposed || !wanted.Contains(col))
+                {
+                    if (old.Parent != null) old.Parent.Controls.Remove(old);
+                    if (!old.IsDisposed) old.Dispose();
+                    _hdrColumnLines.RemoveAt(i);
+                }
+            }
+
+            foreach (int c in wanted)
+            {
+                Panel line = null;
+                foreach (Panel candidate in _hdrColumnLines)
+                {
+                    if (candidate.Tag is int && (int)candidate.Tag == c)
+                    {
+                        line = candidate;
+                        break;
+                    }
+                }
+                if (line == null)
+                {
+                    line = new Panel
+                    {
+                        Tag = c,
+                        Size = new Size(BorderLineW, GridHeaderH),
+                        BackColor = TableBorder,
+                        TabStop = false,
+                        Cursor = Cursors.VSplit
+                    };
+                    line.MouseDown += (s, e) => ForwardHeaderMouse((Panel)s, e, 0);
+                    line.MouseMove += (s, e) => ForwardHeaderMouse((Panel)s, e, 1);
+                    line.MouseUp += (s, e) => ForwardHeaderMouse((Panel)s, e, 2);
+                    line.MouseDoubleClick += (s, e) => ForwardHeaderMouse((Panel)s, e, 3);
+                    _headerDataPanel.Controls.Add(line);
+                    line.BringToFront();
+                    _hdrColumnLines.Add(line);
+                }
+                line.Location = new Point(ColumnX(c) - sx - CheckWidth, 0);
+                line.Size = new Size(BorderLineW, GridHeaderH);
+            }
+            _headerDataPanel.Invalidate(true);
+        }
+
+        private void RemoveAllHeaderColumnLines()
+        {
+            foreach (var line in _hdrColumnLines)
+            {
+                if (line.Parent != null) line.Parent.Controls.Remove(line);
+                if (!line.IsDisposed) line.Dispose();
+            }
+            _hdrColumnLines.Clear();
         }
 
         private void ForwardHeaderMouse(Panel line, MouseEventArgs e, int kind)
@@ -3017,7 +3060,11 @@ namespace BlockAttrEditor.UI.Forms
                 SizeVirtualGrid(_virtualGrid.Rows == null ? 0 : _virtualGrid.Rows.Count);
                 UpdateHorizontalScroll();
                 RefreshVirtualHeaderLayout();
+                // 表头是子控件、立即移动；数据区是自绘、Invalidate 只投递 WM_PAINT。
+                // 拖动时鼠标消息密度高，异步重绘会排队，表现就是“表头走了、表格慢半拍”。
+                // 这里同步重绘一次，表头线和数据列线同帧更新。
                 _virtualGrid.Invalidate();
+                _virtualGrid.Update();
             }
             Cursor = Cursors.SizeWE;
         }
